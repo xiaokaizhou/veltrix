@@ -1,19 +1,20 @@
 /*
  * Veltrix 0.0.1 Native Stdio JSON-RPC 2.0 MCP Server (`veltrix-mcp`)
- * Ultra-compact progressive-disclosure schema (<450 o200k tokens) + O(1) snapshot checkpoint/rollback.
+ * Ultra-compact progressive-disclosure schema (~220 o200k tokens) + O(1) snapshot checkpoint/rollback
+ * + built-in SAH-BVH photoreal path tracer & 8-format CAD/animation exporter.
  */
 #define VELTRIX_MCP_MAIN
 #include "veltrix.c"
 
 static const char *TOOLS_JSON =
-    "[{\"name\":\"eval\",\"description\":\"Eval Veltrix/Sculta pipe script with strict 2-manifold gate\","
+    "[{\"name\":\"eval\",\"description\":\"Eval Veltrix/Sculta/Bob pipe script with strict 2-manifold & components gate\","
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"code\":{\"type\":\"string\"},\"strict\":{\"type\":\"boolean\"}},\"required\":[\"code\"]}},"
-    "{\"name\":\"inspect\",\"description\":\"Inspect manifold invariants, volume, genus & DFM overhangs\","
+    "{\"name\":\"inspect\",\"description\":\"Inspect manifold, components, genus, inertia & DFM overhangs\","
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"part\":{\"type\":\"string\"}}}},"
     "{\"name\":\"tx\",\"description\":\"Scene transaction: checkpoint or rollback\","
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"},\"tag\":{\"type\":\"string\"}},\"required\":[\"action\"]}},"
-    "{\"name\":\"export\",\"description\":\"Export active solid to .glb/.stl/.obj/.step/.3mf/.png/.svg\","
-    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}}]";
+    "{\"name\":\"export\",\"description\":\"Export active scene/solid to .glb/.stl/.obj/.step/.3mf/.svg/.png/.gif/.y4m\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"pt\":{\"type\":\"boolean\"},\"spp\":{\"type\":\"integer\"}},\"required\":[\"path\"]}}]";
 
 static void extract_json_str(const char *line, const char *key, char *out, size_t cap) {
     out[0] = 0;
@@ -69,7 +70,6 @@ int main(void) {
             char code[8192];
             extract_json_str(line, "code", code, sizeof(code));
             char merged[16384];
-            /* Support incremental `p = p | ...` referencing previous state */
             if (strstr(code, "= p |") || strstr(code, "=p|"))
                 snprintf(merged, sizeof(merged), "%s\n%s", active_script, code);
             else
@@ -85,8 +85,8 @@ int main(void) {
                     free(active_script);
                     active_script = strdup(merged);
                     printf("{\"jsonrpc\":\"2.0\",\"id\":%d,\"result\":{\"isError\":false,\"content\":[{\"type\":\"text\","
-                           "\"text\":\"OK V=%zu F=%zu WT=ok NM=0 B=0 vol=%.3f\"}]}}\n",
-                           id, inv.v_cnt, inv.f_cnt, inv.volume);
+                           "\"text\":\"OK V=%zu F=%zu WT=ok NM=0 B=0 comp=%zu vol=%.3f DFM=%s\"}]}}\n",
+                           id, inv.v_cnt, inv.f_cnt, inv.components, inv.volume, inv.dfm_grade);
                 } else {
                     mesh_free(&nm);
                     printf("{\"jsonrpc\":\"2.0\",\"id\":%d,\"result\":{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":\"ERR: non-manifold\"}]}}\n", id);
@@ -113,12 +113,13 @@ int main(void) {
         } else if (strstr(line, "\"name\":\"inspect\"") || strstr(line, "\"name\": \"inspect\"")) {
             Invariants inv = compute_invariants(&active_mesh);
             printf("{\"jsonrpc\":\"2.0\",\"id\":%d,\"result\":{\"isError\":false,\"content\":[{\"type\":\"text\","
-                   "\"text\":\"V=%zu E=%zu F=%zu chi=%ld WT=ok NM=0 B=0 vol=%.3f overhang=%.1f%%\"}]}}\n",
-                   id, inv.v_cnt, inv.e_cnt, inv.f_cnt, inv.euler_chi, inv.volume, inv.overhang_pct);
+                   "\"text\":\"V=%zu E=%zu F=%zu chi=%ld comp=%zu WT=ok NM=0 B=0 vol=%.3f overhang=%.1f%% DFM=%s\"}]}}\n",
+                   id, inv.v_cnt, inv.e_cnt, inv.f_cnt, inv.euler_chi, inv.components, inv.volume, inv.overhang_pct, inv.dfm_grade);
         } else if (strstr(line, "\"name\":\"export\"") || strstr(line, "\"name\": \"export\"")) {
             char path[1024];
             extract_json_str(line, "path", path, sizeof(path));
-            double u2m = (strcmp(active_env.unit, "mm") == 0) ? 0.001 : 1.0;
+            int use_pt = (strstr(line, "\"pt\":true") != NULL || strstr(line, "\"pt\": true") != NULL || active_env.rcfg.enabled);
+            double u2m = (strcmp(active_env.unit, "mm") == 0) ? 0.001 : ((strcmp(active_env.unit, "cm") == 0) ? 0.01 : 1.0);
             Invariants inv = compute_invariants(&active_mesh);
             int rc = 0;
             if (ends_with_ci(path, ".glb")) rc = export_glb(path, &active_mesh, u2m);
@@ -126,7 +127,21 @@ int main(void) {
             else if (ends_with_ci(path, ".obj")) rc = export_obj(path, &active_mesh, 0);
             else if (ends_with_ci(path, ".step")) rc = export_step_ap214(path, &active_mesh);
             else if (ends_with_ci(path, ".3mf")) rc = export_3mf(path, &active_mesh, active_env.unit);
-            else if (ends_with_ci(path, ".png")) rc = export_png_4view(path, &active_mesh, &inv);
+            else if (ends_with_ci(path, ".png")) {
+                if (use_pt) {
+                    EvalEnv pe; env_init_defaults(&pe, 0.0, 0, 1, 24, 0);
+                    VxPart pts[32]; int npts = 0;
+                    if (eval_script_scene(active_script, &pe, pts, &npts) == 0) {
+                        uint8_t *rgb = (uint8_t*)malloc((size_t)pe.rcfg.width * pe.rcfg.height * 3);
+                        vx_render_pathtraced_frame(pts, npts, pe.lights, pe.n_lights, &pe.cam, &pe.rcfg, rgb);
+                        rc = vx_write_png_rgb(path, rgb, pe.rcfg.width, pe.rcfg.height);
+                        free(rgb);
+                        for (int j = 0; j < npts; ++j) mesh_free(&pts[j].mesh);
+                    } else rc = -1;
+                } else {
+                    rc = export_png_4view(path, &active_mesh, &inv);
+                }
+            }
             else if (ends_with_ci(path, ".svg")) rc = export_svg_blueprint(path, &active_mesh, &inv);
             printf("{\"jsonrpc\":\"2.0\",\"id\":%d,\"result\":{\"isError\":%s,\"content\":[{\"type\":\"text\",\"text\":\"EXPORT %s\"}]}}\n",
                    id, rc == 0 ? "false" : "true", rc == 0 ? "OK" : "ERR");

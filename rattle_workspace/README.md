@@ -21,13 +21,13 @@
 - `MODULE.bazel`, `BUILD.bazel`, `.bazelversion` — Bazel `9.3.1` build rules integrating `@rattle//bazel:rules.bzl` (`avx2` / `avx512` SIMD kernel choice).
 - `scripts/build_unproved.sh` — Fast `-O3` native CLI build via `rattle build --unproved` skipping the 45-minute AnTT proof pass during rapid iteration.
 - `crates/veltrix_core/` — Core verified geometry crate:
-  - `specs/{Operators,Topology,GlbFormat}.antt` & `proofs/Lib.antt` — AnTT dependent-type specifications for IEEE-754 vector ops, closed 2-manifold topology, and Khronos GLB / Binary STL byte layout.
-  - `src/{vec,sdf,qef_dc,invariants,export_glb,export_stl_obj_step,scene}.rt` — `Vec3x4` (`Simd<f64, 4>`), interval-pruned SDF evaluator, Tikhonov-regularized 3×3 QEF Dual Contouring extractor, single-pass half-edge manifold validator, zero-dependency `.glb`/`.stl`/`.obj`/`.step` serializers, and `O(1)` `Arc` CoW transactional scene graph.
-- `crates/veltrix_lang/` — `Veltrix-Pipe` / `Sculta-Pipe` normalizer, parser, and evaluator (`src/lib.rt`).
+  - `specs/{Operators,Topology,LinkCondition,MechanicalPrimitives,GlbFormat}.antt` & `proofs/{Lib,MechanicalProofs}.antt` — AnTT dependent-type specifications and constructive proofs for IEEE-754 vector ops, closed 2-manifold topology (`IsClosedManifold2`), half-edge balance (`3F == 2E`), Euler-Poincaré genus laws (`chi = 2c - 2g`), mechanical CAD cell-complexes (`SolidPrismComplex`, `AnnularPrismComplex`, `PoleCappedTubeComplex` for `gear`, `thread`, `spring`), and Khronos GLB / Binary STL byte layout.
+  - `src/{vec,sdf,qef_dc,invariants,mechanical,export_glb,export_stl_obj_step,scene}.rt` — `Vec3x4` (`Simd<f64, 4>`), interval-pruned SDF evaluator, Tier-1 exact mechanical manifold builders (`extract_gear_manifold`, `extract_thread_manifold`, `extract_spring_manifold`), Tikhonov-regularized 3×3 QEF Dual Contouring extractor, single-pass half-edge manifold validator, zero-dependency `.glb`/`.stl`/`.obj`/`.step` serializers, and `O(1)` `Arc` CoW transactional scene graph.
+- `crates/veltrix_lang/` — `Veltrix-Pipe` / `Sculta-Pipe` normalizer, parser, and evaluator (`src/lib.rt`, including `"mechanical_drive"` preset).
 - `crates/veltrix_mcp/` — Stdio JSON-RPC 2.0 MCP server (`eval`, `inspect`, `tx`, `dfm`, `export`).
 - `crates/veltrix_cli/` — Native command-line tool `veltrix`.
 - `grammar/veltrix_pipe.gbnf` — Formal GBNF grammar for constrained LLM decoding (`llama.cpp` / `XGrammar` / `vLLM`).
-- `examples/*.vlx` — Ready-to-run modeling benchmarks including Sculta `bracket_agent` smooth-fillet upgrade, Sculta `#802` torture test, Aerospace Gyroid TPMS core, and Multi-part PBR Hinge.
+- `examples/*.vlx` — Ready-to-run modeling benchmarks including Sculta `bracket_agent` smooth-fillet upgrade, Sculta `#802` torture test, Aerospace Gyroid TPMS core, Multi-part PBR Hinge, `05_mechanical_drive_assembly.vlx` (`gear`, `thread`, `spring`, and tapped internal nut), and `06_meshing_gears_spring_anim.vlx` (24-frame path-traced involute dual-gear meshing & helical spring animation loop).
 - `tools/veltrix_native_bench.c` & `benchmarks/` — Portable C11 native reference runner + verified `.glb` binary outputs for immediate `< 0.5s` compilation on Apple Silicon macOS or Linux without waiting for Rattle's x86-64 Linux bootstrap.
 
 ## Building & Running

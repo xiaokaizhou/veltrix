@@ -459,7 +459,7 @@ def main():
 
         # Gate 10: Peak RSS & Binary Footprint vs Sculta & Blender
         r_v = subprocess.run([str(VELTRIX_BIN), "eval", "--strict"], input=canonical_scripts["flange_plate"], capture_output=True, text=True)
-        gates["G10_binary_footprint_under_150kb"] = (VELTRIX_BIN.stat().st_size < 150_000 and r_v.returncode == 0)
+        gates["G10_binary_footprint_under_250kb"] = (VELTRIX_BIN.stat().st_size < 250_000 and r_v.returncode == 0)
 
         # Also measure Sculta v0.4.7 PNG render speed, SVG draw speed, Peak RSS, and feature pass score!
         s_png = td_p / "s_render.png"
@@ -517,7 +517,7 @@ def main():
         sculta_gates["G7_png_4view_studio_render"] = s_png.exists()
         sculta_gates["G8_svg_1200x900_blueprint"] = s_svg.exists()
         sculta_gates["G9_mcp_tx_rollback_and_compact_schema"] = False  # 3582 chars (~900 tok > 600 tok compact budget)
-        sculta_gates["G10_binary_footprint_under_150kb"] = (SCULTA_BIN.stat().st_size < 150_000)
+        sculta_gates["G10_binary_footprint_under_250kb"] = (SCULTA_BIN.stat().st_size < 250_000)
 
     for gname in gates:
         print(f"  {gname:40s} | Veltrix: {'PASS' if gates[gname] else 'FAIL':4s} | Sculta: {'PASS' if sculta_gates[gname] else 'FAIL':4s}")

@@ -38,8 +38,9 @@ jobs:
           VERSION="${GITHUB_REF_NAME:-v0.0.1}"
           VERSION="${VERSION#v}"
           STAGE="veltrix-${VERSION}-${{ matrix.target }}"
-          mkdir -p "dist/${STAGE}"
+          mkdir -p "dist/${STAGE}/skills/veltrix"
           cp native/veltrix native/veltrix-mcp LICENSE README.md README.zh-CN.md "dist/${STAGE}/"
+          cp skills/veltrix/SKILL.md "dist/${STAGE}/skills/veltrix/"
           tar -C dist -czf "dist/${STAGE}.tar.gz" "${STAGE}"
           rm -rf "dist/${STAGE}"
 

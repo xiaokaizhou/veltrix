@@ -1,0 +1,169 @@
+-- Copyright 2026 Veltrix Contributors
+-- SPDX-License-Identifier: Apache-2.0
+-- Formal dependent-type specifications for Veltrix's three mechanical transmission & fastener CAD primitives:
+--   1. Involute Spur Gear:  gear(teeth, module, h, bore, pa_deg)
+--   2. ISO Helical Thread:  thread(r_major, pitch, h, leads, segs)
+--   3. Helical Coil Spring: spring(r_coil, r_wire, pitch, turns, segs)
+-- Covering parameter admissibility, self-intersection avoidance, exact combinatorial (V, E, F) complexes,
+-- half-edge pairing balance (3F == 2E), Euler-Poincare characteristic (chi = 2 - 2g), and closed 2-manifoldness.
+
+from Rattle.core.specs.Numbers.F64.Properties use IsFinite
+pub from Rattle.veltrix_core.types use
+    invariants-MeshInvariants as MeshInvariants,
+    mechanical-InvoluteGearSpec as InvoluteGearSpec,
+    mechanical-HelicalThreadSpec as HelicalThreadSpec,
+    mechanical-HelicalSpringSpec as HelicalSpringSpec
+from Rattle.veltrix_core.specs.Topology use
+    EulerCharacteristic, GenusEulerRelation, HalfEdgeBalance, IsClosedManifold2
+
+-- ============================================================================
+-- 1. COMBINATORIAL CELL-COMPLEX FAMILIES FOR EXACT MECHANICAL MANIFOLDS
+-- ============================================================================
+
+-- Family A: Solid Simple-Polygon Prism (unbored involute spur gear, N = k + 3 >= 3 vertices per cap).
+-- V = 2N = 2k + 6, E = 6N - 6 = 6k + 12, F = 4N - 4 = 4k + 8 => 3F = 2E, chi = 2 (S^2, genus g = 0).
+abbrev pub SolidPrismComplex : (k : ℕ) (v e f : ℕ) (chi : ℤ) → Type 0
+SolidPrismComplex k v e f chi =
+    (v ≡ ((2 * k) + 6))
+    × (e ≡ ((6 * k) + 12))
+    × (f ≡ ((4 * k) + 8))
+    × HalfEdgeBalance e f
+    × EulerCharacteristic (v : ℤ) (e : ℤ) (f : ℤ) chi
+    × GenusEulerRelation 1 0 chi
+
+-- Family B: Single-Bore Annular Polygon Prism (bored involute spur gear, M = n_outer + n_bore >= 6).
+-- Bridging 1 inner bore loop of n_bore vertices into an outer gear loop of n_outer vertices forms a
+-- simple degenerate polygon of (M + 2) vertices -> M triangles per cap, with opposite bridge half-edges
+-- canceling inside each cap:
+-- V = 2M, E = 6M, F = 4M => 3F = 12M = 2E, chi = 2M - 6M + 4M = 0 (T^2, genus g = 1).
+abbrev pub AnnularPrismComplex : (m_total : ℕ) (v e f : ℕ) (chi : ℤ) → Type 0
+AnnularPrismComplex m_total v e f chi =
+    (6 ≤ m_total)
+    × (v ≡ (2 * m_total))
+    × (e ≡ (6 * m_total))
+    × (f ≡ (4 * m_total))
+    × HalfEdgeBalance e f
+    × EulerCharacteristic (v : ℤ) (e : ℤ) (f : ℤ) chi
+    × GenusEulerRelation 1 1 chi
+
+-- Family C: Pole-Capped Swept Tube / Helical Surface (ISO helical thread bolt & Frenet helical spring).
+-- R = n_axial + 1 >= 3 cross-sectional rings of S >= 3 vertices + 2 end-cap pole vertices:
+-- V = R*S + 2, E = 3*R*S, F = 2*R*S => 3F = 6*R*S = 2E, chi = (R*S + 2) - 3*R*S + 2*R*S = 2 (S^2, genus g = 0).
+abbrev pub PoleCappedTubeComplex : (rings segs : ℕ) (v e f : ℕ) (chi : ℤ) → Type 0
+PoleCappedTubeComplex rings segs v e f chi =
+    (3 ≤ rings)
+    × (3 ≤ segs)
+    × (v ≡ ((rings * segs) + 2))
+    × (e ≡ (3 * (rings * segs)))
+    × (f ≡ (2 * (rings * segs)))
+    × HalfEdgeBalance e f
+    × EulerCharacteristic (v : ℤ) (e : ℤ) (f : ℤ) chi
+    × GenusEulerRelation 1 0 chi
+
+-- ============================================================================
+-- 2. INVOLUTE SPUR GEAR (`gear`) ADMISSIBILITY & MANIFOLD SPECIFICATIONS
+-- ============================================================================
+
+-- Admissible involute spur gear parameters:
+-- * teeth >= 6 (8 vertices per tooth => N_outer = 8 * teeth >= 48)
+-- * module > 0, height > 0, pressure angle in [12.0, 30.0] degrees
+-- * bore == 0 (solid gear) or 0 < bore < dedendum root radius (r_pitch - 1.25 * module) so inner bore
+--   stays strictly inside the involute root circle without breaching the tooth root fillets.
+abbrev pub ValidGearParams : InvoluteGearSpec → Type 0
+ValidGearParams spec =
+    (6 ≤ spec.teeth)
+    × IsFinite spec.module_mm
+    × (0.0 < spec.module_mm)
+    × IsFinite spec.height
+    × (0.0 < spec.height)
+    × IsFinite spec.pressure_angle_deg
+    × (12.0 ≤ spec.pressure_angle_deg)
+    × (spec.pressure_angle_deg ≤ 30.0)
+    × IsFinite spec.bore_radius
+    × (0.0 ≤ spec.bore_radius)
+
+-- Verified Solid Spur Gear (bore == 0): closed genus-0 2-manifold (chi == 2, B == 0, NM == 0, 3F == 2E).
+abbrev pub IsVerifiedSolidGear : InvoluteGearSpec → MeshInvariants → Type 0
+IsVerifiedSolidGear spec inv =
+    IsClosedManifold2 inv
+    × SolidPrismComplex ((8 * spec.teeth) - 3) inv.vertex_count inv.undirected_edges inv.triangle_count inv.euler_chi
+    × (inv.euler_chi ≡ 2)
+
+-- Verified Bored Spur Gear (bore > 0): closed genus-1 toroidal 2-manifold (chi == 0, B == 0, NM == 0, 3F == 2E).
+abbrev pub IsVerifiedBoredGear : InvoluteGearSpec → MeshInvariants → Type 0
+IsVerifiedBoredGear spec inv =
+    IsClosedManifold2 inv
+    × AnnularPrismComplex ((8 * spec.teeth) + spec.bore_segs) inv.vertex_count inv.undirected_edges inv.triangle_count inv.euler_chi
+    × (inv.euler_chi ≡ 0)
+
+-- Unified Gear Post-Condition Dispatching on Bore Presence:
+abbrev pub IsVerifiedGearManifold : InvoluteGearSpec → MeshInvariants → Type 0
+IsVerifiedGearManifold spec inv =
+    IsClosedManifold2 inv
+    × HalfEdgeBalance inv.undirected_edges inv.triangle_count
+    × (((spec.bore_radius ≡ 0.0) → (inv.euler_chi ≡ 2))
+       × ((0.0 < spec.bore_radius) → (inv.euler_chi ≡ 0)))
+
+-- ============================================================================
+-- 3. ISO METRIC HELICAL THREAD (`thread`) ADMISSIBILITY & MANIFOLD SPECS
+-- ============================================================================
+
+-- Admissible ISO 68-1 helical thread parameters:
+-- * major_radius > 0, pitch > 0, height > 0
+-- * minor_radius = max(0.22 * major_radius, major_radius - 0.54126588 * pitch) > 0
+-- * leads >= 1, radial segs >= 12, axial slices nz >= 24.
+abbrev pub ValidThreadParams : HelicalThreadSpec → Type 0
+ValidThreadParams spec =
+    IsFinite spec.major_radius
+    × (0.0 < spec.major_radius)
+    × IsFinite spec.pitch
+    × (0.0 < spec.pitch)
+    × IsFinite spec.height
+    × (0.0 < spec.height)
+    × (1 ≤ spec.leads)
+    × (12 ≤ spec.radial_segs)
+    × (24 ≤ spec.axial_slices)
+
+-- External ISO Helical Bolt / Stud Mesh: closed genus-0 2-manifold (chi == 2, B == 0, NM == 0, 3F == 2E).
+abbrev pub IsVerifiedHelicalThread : HelicalThreadSpec → MeshInvariants → Type 0
+IsVerifiedHelicalThread spec inv =
+    IsClosedManifold2 inv
+    × PoleCappedTubeComplex (spec.axial_slices + 1) spec.radial_segs inv.vertex_count inv.undirected_edges inv.triangle_count inv.euler_chi
+    × (inv.euler_chi ≡ 2)
+
+-- Internal Tapped Hex Nut (`hex(r, h) | cut(thread(r_tap, pitch, h_cut))` via Tier-2 Dual Contouring):
+-- Piercing a closed genus-0 prism along its Z axis with an axial helical cutter increases genus from 0 to 1 (chi == 0).
+abbrev pub IsVerifiedTappedNutManifold : MeshInvariants → Type 0
+IsVerifiedTappedNutManifold inv =
+    IsClosedManifold2 inv
+    × HalfEdgeBalance inv.undirected_edges inv.triangle_count
+    × GenusEulerRelation 1 1 inv.euler_chi
+    × (inv.euler_chi ≡ 0)
+
+-- ============================================================================
+-- 4. HELICAL COIL SPRING (`spring`) NON-INTERSECTION & MANIFOLD SPECS
+-- ============================================================================
+
+-- Admissible & Non-Self-Intersecting Helical Coil Spring Parameters:
+-- * wire_radius > 0, coil_radius > wire_radius (prevents inner Frenet curvature folding / singularity)
+-- * pitch > 2 * wire_radius (guarantees positive axial clearance between adjacent coil turns!)
+-- * turns >= 0.25, longitudinal steps n_u >= 24, wire cross-section segments n_v >= 8.
+abbrev pub ValidSpringParams : HelicalSpringSpec → Type 0
+ValidSpringParams spec =
+    IsFinite spec.coil_radius
+    × IsFinite spec.wire_radius
+    × IsFinite spec.pitch
+    × IsFinite spec.turns
+    × (0.0 < spec.wire_radius)
+    × (spec.wire_radius < spec.coil_radius)
+    × ((2.0 * spec.wire_radius) < spec.pitch)
+    × (0.25 ≤ spec.turns)
+    × (24 ≤ spec.longitudinal_steps)
+    × (8 ≤ spec.wire_segs)
+
+-- Closed Frenet-Serret Helical Coil Spring Mesh: genus-0 2-manifold (chi == 2, B == 0, NM == 0, 3F == 2E).
+abbrev pub IsVerifiedHelicalSpring : HelicalSpringSpec → MeshInvariants → Type 0
+IsVerifiedHelicalSpring spec inv =
+    IsClosedManifold2 inv
+    × PoleCappedTubeComplex (spec.longitudinal_steps + 1) spec.wire_segs inv.vertex_count inv.undirected_edges inv.triangle_count inv.euler_chi
+    × (inv.euler_chi ≡ 2)

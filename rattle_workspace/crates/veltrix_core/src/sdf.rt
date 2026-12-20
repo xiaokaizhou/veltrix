@@ -153,6 +153,26 @@ pub enum SdfNode {
         bounds: Vec3,
         mat: PbrMaterial,
     },
+    InvoluteGear {
+        outline: Vec<Vec2>,
+        half_height: f64,
+        bore_radius: f64,
+        mat: PbrMaterial,
+    },
+    HelicalThread {
+        major_radius: f64,
+        pitch: f64,
+        half_height: f64,
+        leads: usize,
+        mat: PbrMaterial,
+    },
+    HelicalSpring {
+        coil_radius: f64,
+        wire_radius: f64,
+        pitch: f64,
+        turns: f64,
+        mat: PbrMaterial,
+    },
     Union {
         lhs: Box<SdfNode>,
         rhs: Box<SdfNode>,
@@ -304,6 +324,8 @@ impl SdfNode {
     pub fn lipschitz_bound(&self) -> f64 {
         match self {
             SdfNode::Gyroid { .. } | SdfNode::SchwarzP { .. } => 1.85,
+            SdfNode::HelicalThread { .. } => 1.45,
+            SdfNode::HelicalSpring { .. } => 1.25,
             SdfNode::TwistZ { inner, rate_rad_per_unit } => {
                 inner.lipschitz_bound() * (1.0 + rate_rad_per_unit.abs() * 24.0)
             }
@@ -391,6 +413,26 @@ impl SdfNode {
             }
             SdfNode::Gyroid { bounds, .. } | SdfNode::SchwarzP { bounds, .. } => {
                 Aabb3::new(*bounds * -1.0, *bounds)
+            }
+            SdfNode::InvoluteGear { outline, half_height, .. } => {
+                let mut r_max = 1.0e-3_f64;
+                let mut i = 0;
+                while i < outline.len() {
+                    r_max = r_max.max(outline[i].length());
+                    i += 1;
+                }
+                Aabb3::new(Vec3::xyz(-r_max, -r_max, -*half_height), Vec3::xyz(r_max, r_max, *half_height))
+            }
+            SdfNode::HelicalThread { major_radius, half_height, .. } => {
+                Aabb3::new(
+                    Vec3::xyz(-*major_radius, -*major_radius, -*half_height),
+                    Vec3::xyz(*major_radius, *major_radius, *half_height),
+                )
+            }
+            SdfNode::HelicalSpring { coil_radius, wire_radius, pitch, turns, .. } => {
+                let r = *coil_radius + *wire_radius;
+                let hz = 0.5 * *pitch * *turns + *wire_radius;
+                Aabb3::new(Vec3::xyz(-r, -r, -hz), Vec3::xyz(r, r, hz))
             }
             SdfNode::Union { lhs, rhs } | SdfNode::ChamferUnion { lhs, rhs, .. } => {
                 lhs.bounds().union(rhs.bounds())
@@ -591,6 +633,60 @@ impl SdfNode {
                     mat: *mat,
                     tag: AnalyticTag::FreeformImplicit,
                 }
+            }
+            SdfNode::InvoluteGear { outline, half_height, bore_radius, mat } => {
+                let mut d_xy = sd_polygon_2d(Vec2::new(p.x, p.y), outline);
+                if *bore_radius > 0.0 {
+                    d_xy = d_xy.max(-(p.x.hypot(p.y) - *bore_radius));
+                }
+                let dz = p.z.abs() - *half_height;
+                let d = d_xy.max(dz).min(0.0) + Vec2::new(d_xy.max(0.0), dz.max(0.0)).length();
+                SdfSample { dist: d, mat: *mat, tag: AnalyticTag::FreeformImplicit }
+            }
+            SdfNode::HelicalThread { major_radius, pitch, half_height, leads, mat } => {
+                let per = pitch.max(1.0e-4);
+                let raw_d = 0.54126588 * per;
+                let r_min = (0.22 * *major_radius).max(*major_radius - raw_d);
+                let d_th = *major_radius - r_min;
+                let rad = p.x.hypot(p.y);
+                let mut th = p.y.atan2(p.x);
+                if th < 0.0 {
+                    th += TAU;
+                }
+                let l_cnt = (*leads).max(1) as f64;
+                let raw_ph = (l_cnt * th) / TAU - (p.z + *half_height) / per;
+                let ph = raw_ph - raw_ph.floor();
+                let tri = 1.0 - (2.0 * ph - 1.0).abs();
+                let prof = (1.45 * tri - 0.225).clamp(0.0, 1.0);
+                let taper = ((*half_height - p.z.abs()) / (0.75 * per)).clamp(0.0, 1.0);
+                let r_surf = r_min + d_th * prof * taper;
+                let dr = (rad - r_surf) * 0.72;
+                let dz = p.z.abs() - *half_height;
+                let d = dr.max(dz).min(0.0) + Vec2::new(dr.max(0.0), dz.max(0.0)).length();
+                SdfSample { dist: d, mat: *mat, tag: AnalyticTag::FreeformImplicit }
+            }
+            SdfNode::HelicalSpring { coil_radius, wire_radius, pitch, turns, mat } => {
+                let per = pitch.max(1.0e-4);
+                let hh = 0.5 * per * *turns;
+                let db = sd_box_exact(p, Vec3::xyz(*coil_radius + *wire_radius * 1.5, *coil_radius + *wire_radius * 1.5, hh + *wire_radius * 1.5));
+                if db > *wire_radius * 1.5 {
+                    return SdfSample { dist: db, mat: *mat, tag: AnalyticTag::FreeformImplicit };
+                }
+                let th = p.y.atan2(p.x);
+                let k_est = ((p.z / per) - th / TAU).round();
+                let mut best = 1.0e30_f64;
+                let mut dk = -1_i32;
+                while dk <= 1 {
+                    let u = (th + TAU * (k_est + (dk as f64))).clamp(-PI * *turns, PI * *turns);
+                    let (su, cu) = u.sin_cos();
+                    let c = Vec3::xyz(*coil_radius * cu, *coil_radius * su, (per / TAU) * u);
+                    let d = (p - c).length() - *wire_radius;
+                    if d < best {
+                        best = d;
+                    }
+                    dk += 1;
+                }
+                SdfSample { dist: best, mat: *mat, tag: AnalyticTag::FreeformImplicit }
             }
             SdfNode::Union { lhs, rhs } => {
                 let a = lhs.eval(p);

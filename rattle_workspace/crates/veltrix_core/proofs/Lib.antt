@@ -1,5 +1,12 @@
 -- Copyright 2026 Veltrix Contributors
 -- SPDX-License-Identifier: Apache-2.0
--- Proof index re-exporting Veltrix geometry, manifold topology, and binary serialization lemmas.
+-- Proof index re-exporting Veltrix geometry, manifold topology, mechanical CAD primitives,
+-- link-condition decimation, and binary serialization lemmas.
 
-pub from Rattle.veltrix_core.specs import Operators, Topology, GlbFormat
+pub from Rattle.veltrix_core.specs import
+    Operators,
+    Topology,
+    LinkCondition,
+    MechanicalPrimitives,
+    GlbFormat
+pub from Rattle.veltrix_core.proofs import MechanicalProofs

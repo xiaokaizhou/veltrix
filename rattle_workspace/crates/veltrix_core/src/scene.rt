@@ -116,4 +116,36 @@ impl Scene {
         self.parts.insert(name.to_string(), Arc::new(part));
         Ok(inv)
     }
+
+    /// Inserts a Tier-1 exact parametric manifold mesh (`gear`, `thread`, `spring`) into the
+    /// transactional scene graph while enforcing the identical strict closed 2-manifold contract.
+    pub fn upsert_exact_part(
+        &mut self,
+        name: &str,
+        group_path: Vec<String>,
+        sdf: SdfNode,
+        mesh: ExtractedMesh,
+    ) -> Result<MeshInvariants, String> {
+        self.checkpoint(name);
+        let inv = MeshInvariants::compute(&mesh);
+
+        if self.strict && !inv.is_strict_manifold() {
+            let _ = self.undo();
+            return Err(format!(
+                "VELTRIX_STRICT_INVARIANT_FAILED on exact part '{}': boundary_edges={}, non_manifold_edges={}, degen={}, vol={:.6}",
+                name, inv.boundary_edges, inv.non_manifold_edges, inv.degenerate_faces, inv.signed_volume
+            ));
+        }
+
+        self.op_counter += 1;
+        let part = ScenePart {
+            name: name.to_string(),
+            group_path,
+            sdf,
+            mesh,
+            invariants: inv,
+        };
+        self.parts.insert(name.to_string(), Arc::new(part));
+        Ok(inv)
+    }
 }

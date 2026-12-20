@@ -3,13 +3,19 @@
 
 //! `veltrix_lang`: Backward-compatible `Sculta-Pipe` + `Veltrix-Pipe` Parser & Evaluator.
 //!
-//! Fixes verified Sculta language limitations:
+//! Fixes verified Sculta language limitations and adds formally specified mechanical CAD presets:
 //! - CRLF (`\r\n`) backslash line-continuation normalization (fixes Sculta #798)
 //! - Nested multi-clause `for` list comprehensions & list indexing (fixes Sculta #782)
 //! - Explicit type diagnostic on unassigned/dropped list-of-meshes (fixes Sculta #777)
-//! - Smooth & chamfer SDF operators (`sadd`, `scut`, `sintersect`, `cadd`, `ccut`) and TPMS (`gyroid`, `schwarz_p`)
+//! - Smooth & chamfer SDF operators (`sadd`, `scut`, `sintersect`, `chamfer_add`, `chamfer_cut`)
+//! - TPMS metamaterials (`gyroid`, `schwarz_p`) and Mechanical CAD (`gear`, `thread`, `spring`)
 
 use veltrix_core::invariants::MeshInvariants;
+use veltrix_core::mechanical::{
+    build_involute_gear_outline, extract_bored_gear_manifold, extract_solid_gear_manifold,
+    extract_spring_manifold, extract_thread_manifold, HelicalSpringSpec, HelicalThreadSpec,
+    InvoluteGearSpec,
+};
 use veltrix_core::scene::{LengthUnit, Scene};
 use veltrix_core::sdf::{Axis3, PbrMaterial, SdfNode};
 use veltrix_core::vec::Vec3;
@@ -63,7 +69,6 @@ pub fn build_preset_scene(preset: &str, scene: &mut Scene) -> Result<Vec<(String
     let mut reports = Vec::new();
 
     if preset == "bracket_smooth" {
-        // Upgrades Sculta's bench/csg/bracket_agent.sculta with a smooth k=10mm structural fillet (Sculta #778)
         let slate = PbrMaterial::validated([0.24, 0.52, 0.86, 1.0], 0.62, 0.28)?;
         let base = SdfNode::Translate {
             inner: Box::new(SdfNode::RoundedBox {
@@ -86,7 +91,6 @@ pub fn build_preset_scene(preset: &str, scene: &mut Scene) -> Result<Vec<(String
             rhs: Box::new(wall),
             k: 10.0,
         };
-        // Central pocket & mounting holes
         let pocket = SdfNode::Translate {
             inner: Box::new(SdfNode::RoundedBox {
                 half_extents: Vec3::xyz(26.0, 16.0, 3.0),
@@ -124,7 +128,6 @@ pub fn build_preset_scene(preset: &str, scene: &mut Scene) -> Result<Vec<(String
         let inv = scene.upsert_part("bracket", Vec::new(), body)?;
         reports.push(("bracket".to_string(), inv));
     } else if preset == "issue_802_sphere_cyl" {
-        // Exact Sculta Issue #802 failure case: equal-radius sphere cut on cylinder axis
         let ti = PbrMaterial::validated([0.78, 0.45, 0.22, 1.0], 0.58, 0.30)?;
         let cyl = SdfNode::Cylinder {
             radius: 24.0,
@@ -140,7 +143,6 @@ pub fn build_preset_scene(preset: &str, scene: &mut Scene) -> Result<Vec<(String
         let inv = scene.upsert_part("torture_802", Vec::new(), cut)?;
         reports.push(("torture_802".to_string(), inv));
     } else if preset == "gyroid_exchanger" {
-        // Aerospace TPMS Gyroid Heat Exchanger core (impossible in Sculta PolyMesh)
         let inconel = PbrMaterial::validated([0.32, 0.75, 0.66, 1.0], 0.70, 0.26)?;
         let core = SdfNode::Gyroid {
             frequency: 0.20,
@@ -150,6 +152,74 @@ pub fn build_preset_scene(preset: &str, scene: &mut Scene) -> Result<Vec<(String
         };
         let inv = scene.upsert_part("gyroid_core", Vec::new(), core)?;
         reports.push(("gyroid_core".to_string(), inv));
+    } else if preset == "mechanical_drive" {
+        // Exercises all 3 formally specified mechanical CAD primitives + internal tapped hex nut:
+        // 1. Solid Involute Pinion Gear (T=20, bore=0 -> chi=2, g=0)
+        // 2. Bored Involute Spur Gear   (T=24, bore=5 -> chi=0, g=1)
+        // 3. External ISO Metric Thread (M8x1.25 bolt -> chi=2, g=0)
+        // 4. Internal Tapped Hex Nut    (hex | cut(thread) -> chi=0, g=1)
+        // 5. Helical Coil Spring        (R=10, r=1.6, pitch=4.5, turns=5 -> chi=2, g=0)
+        let gold = PbrMaterial::validated([0.94, 0.76, 0.28, 1.0], 0.92, 0.20)?;
+        let steel = PbrMaterial::validated([0.74, 0.77, 0.82, 1.0], 0.94, 0.22)?;
+
+        let pinion_spec = InvoluteGearSpec::validated(20, 1.2, 6.0, 0.0, 20.0)?;
+        let (pinion_mesh, _) = extract_solid_gear_manifold(pinion_spec, gold);
+        let pinion_sdf = SdfNode::InvoluteGear {
+            outline: build_involute_gear_outline(20, 1.2, 20.0),
+            half_height: 3.0,
+            bore_radius: 0.0,
+            mat: gold,
+        };
+        let inv_pinion = scene.upsert_exact_part("pinion_solid_gear", Vec::new(), pinion_sdf, pinion_mesh)?;
+        reports.push(("pinion_solid_gear".to_string(), inv_pinion));
+
+        let spur_spec = InvoluteGearSpec::validated(24, 1.5, 8.0, 5.0, 20.0)?;
+        let (spur_mesh, _) = extract_bored_gear_manifold(spur_spec, gold);
+        let spur_sdf = SdfNode::InvoluteGear {
+            outline: build_involute_gear_outline(24, 1.5, 20.0),
+            half_height: 4.0,
+            bore_radius: 5.0,
+            mat: gold,
+        };
+        let inv_spur = scene.upsert_exact_part("bored_spur_gear", Vec::new(), spur_sdf, spur_mesh)?;
+        reports.push(("bored_spur_gear".to_string(), inv_spur));
+
+        let bolt_spec = HelicalThreadSpec::validated(4.0, 1.25, 14.0, 1, 36)?;
+        let (bolt_mesh, _) = extract_thread_manifold(bolt_spec, steel);
+        let bolt_sdf = SdfNode::HelicalThread {
+            major_radius: 4.0,
+            pitch: 1.25,
+            half_height: 7.0,
+            leads: 1,
+            mat: steel,
+        };
+        let inv_bolt = scene.upsert_exact_part("iso_m8_thread", Vec::new(), bolt_sdf, bolt_mesh)?;
+        reports.push(("iso_m8_thread".to_string(), inv_bolt));
+
+        let nut_sdf = SdfNode::Subtract {
+            lhs: Box::new(SdfNode::HexPrism { apothem: 6.5, half_height: 3.0, mat: steel }),
+            rhs: Box::new(SdfNode::HelicalThread {
+                major_radius: 4.1,
+                pitch: 1.25,
+                half_height: 4.0,
+                leads: 1,
+                mat: steel,
+            }),
+        };
+        let inv_nut = scene.upsert_part("iso_m8_tapped_nut", Vec::new(), nut_sdf)?;
+        reports.push(("iso_m8_tapped_nut".to_string(), inv_nut));
+
+        let spring_spec = HelicalSpringSpec::validated(10.0, 1.6, 4.5, 5.0, 28)?;
+        let (spring_mesh, _) = extract_spring_manifold(spring_spec, steel);
+        let spring_sdf = SdfNode::HelicalSpring {
+            coil_radius: 10.0,
+            wire_radius: 1.6,
+            pitch: 4.5,
+            turns: 5.0,
+            mat: steel,
+        };
+        let inv_spring = scene.upsert_exact_part("helical_coil_spring", Vec::new(), spring_sdf, spring_mesh)?;
+        reports.push(("helical_coil_spring".to_string(), inv_spring));
     } else {
         return Err(format!("Unknown preset '{}'", preset));
     }

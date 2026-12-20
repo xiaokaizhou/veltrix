@@ -1,60 +1,36 @@
 # AGENTS.md — Veltrix 0.0.1 (`veltrix`) AI Coding Agent Guide
 
-This document defines repository conventions, hard geometric/topological invariants, verification commands, and known pitfalls for AI coding agents modifying **Veltrix 0.0.1**.
+## 1. Quick Orientation
 
-## 1. Repository Map
+Veltrix (`v0.0.1`) is a `197.7 KB` zero-dependency hybrid 3D parametric CAD, mechanical transmission (`gear`, `thread`, `spring`), TPMS metamaterial, and multi-core SAH-BVH path-tracing engine designed for AI coding agents and mechanical workflows:
 
-| Path | Role | Tech Stack |
-| --- | --- | --- |
-| `native/veltrix.c` | Production dual-tier CLI modeling engine (`Tier-1` 2.5D/revolve + `Tier-2` sparse block QEF-DC + Link-Condition decimation + exporters) | Portable C11 (`-O3`, AVX2/FMA on `x86_64`), zero external deps |
-| `native/veltrix_mcp.c` | Compact stdio JSON-RPC 2.0 MCP server (`~210 tokens` schema) | C11 |
-| `rattle_workspace/` | Formally verified engine specs & crates (`IsClosedManifold2`, `GlbAligned4`, `StlExactLen`, `LinkCondition`) | Anthropic Rattle (`.rt`), AnTT (`.antt`), Bazel `9.3.1` |
-| `studio/veltrix_studio.html` | Self-contained browser CAD IDE with 31 presets (`26` benchmark tasks + `5` flagship showcases), Z-clipper, live `.rt`/`.antt` transpiler, `.glb`/`.stl`/`.obj` export | Single-file HTML + inline JS + Three.js r128 + Tailwind CDN |
-| `bench/run_tri_engine_suite.py` | Automated 26-task + 10-feature-gate verifier vs. `sculta v0.4.7` and Blender 5.3.0 `ref_meshes_blender_5_3/*.glb` | Python 3, NumPy, SciPy |
-| `bench/tri_engine_verified_report.json` | Canonical empirically verified benchmark output — **never edit numbers manually** | JSON |
+- **Agent Skill & Spec**: Run `./native/veltrix spec` or read `skills/veltrix/SKILL.md` for the single-screen language reference and 5-step self-healing verification loop.
+- **Native Engine (`native/`)**:
+  - `native/veltrix.c`: Tier-1 exact analytic `revolve` / `thread` / `spring` + reflex-accelerated 2.5D multi-hole/polygon/`gear` extruder, Tier-2 multi-core true-sparse `4×4×4` Sub-Voxel Hermite Jacobi-SVD QEF Dual Contouring (`< 250 KB` working grid), Loop manifold `subdiv`, O(E) hash-table topology + Union-Find `components` + `3×3` inertia tensor auditor, zero-spawn `veltrix batch` compiler, and `.glb` (single + `--scene` `KHR_lights_punctual` / `cameras`), `.stl`, `.obj`, `.step` (AP214), `.3mf`, `.svg`, `.png` exporters.
+  - `native/veltrix_pt.h`: Multi-core `pthread` 12-bin SAH-BVH Monte Carlo path tracer, Principled BSDF (`metallic`, `roughness`, `glass`/`ior`, `clearcoat`, Charlie grazing `sheen`, `emission`), 7 UV-free 3D solid procedural shaders (`wood`, `marble`, `voronoi`, `checker`, `brick`, `noise`, `carbon`), UV-free Tri-Planar Box Photo Textures (`.ppm`/`.tga`/`.hdr`), Equirectangular Radiance `.hdr` HDRI + 4 studio/outdoor environment domes (`"studio"`, `"sunset"`, `"alpine"`, `"night"`), thin-lens DOF (`aperture`, `focus`), optical lens post-processing (`exposure`, `vignette`, `ca`, `bloom`), 3-pass À-Trous G-buffer denoiser, `AgX`/`ACES` tone mapping, and pure-C GIF89a (`.gif`) + `YUV4MPEG2` (`.y4m`) animation encoders.
+  - `native/veltrix_mcp.c`: Stdio JSON-RPC 2.0 MCP server (`~225 tokens` schema) with `eval`, `inspect`, `tx` (`checkpoint`/`rollback`), and `export`.
+- **Browser Workbench (`studio/veltrix_studio.html`)**: Zero-backend single-file WebGL studio supporting all 26 Track A/B/C tasks, 9 flagship showcases (including `S09` mechanical gear/thread/spring assembly), `.rt`/`.antt` transpilation, Z-section clipping, DFM overhang heatmap, and `.glb`/`.stl`/`.obj`/`.step`/`.png` exports.
+- **Formal Workspace (`rattle_workspace/`)**: Rattle (`.rt`) + AnTT (`.antt`) dependent-type specifications (`Topology.antt`, `LinkCondition.antt`, `MechanicalPrimitives.antt`, `Operators.antt`, `GlbFormat.antt`), constructive algebraic proofs (`MechanicalProofs.antt`), mechanical kernel (`mechanical.rt`), and GBNF grammar.
 
-## 2. Hard Invariants (Never Violate)
+## 2. Build & Verification Commands
 
-Every geometry change in `native/`, `rattle_workspace/`, or `studio/veltrix_studio.html` must preserve:
-
-1. **Watertight Closed 2-Manifold**: `boundary_edges == 0`, `non_manifold_edges == 0`, `non_finite_vertices == 0`, and signed tetrahedral `volume > 0` (CCW outward winding) on **all 26 benchmark tasks** (`native`) and **all 31 presets** (`studio/veltrix_studio.html`).
-2. **Sharp-Feature Preservation (Tier-2 QEF-DC)**:
-   - Never replace active-edge 4-step bracketed secant-bisection root-finding + sub-voxel tetrahedral SDF gradients (`heps = 1e-4 * hMin`) with coarse `2h` grid finite differences — coarse differences smear across 90° edges and turn CAD corners into jagged chamfers.
-   - Keep **3×3 Jacobi SVD pseudo-inverse** QEF centered at the edge-intersection mass point with singular-value cutoff (`cutoff = 0.10 * lMax` in Studio).
-   - **Disable post-QEF Newton surface pull** whenever `isSharp === true` (`minDot < 0.90`, normal divergence > 25.8°). Applying Newton pull on creases displaces sharp corner vertices according to voxel phase.
-   - Maintain **isotropic cubic voxels** (`sx === sy === sz`) and feature-adaptive resolution boosting for small cylindrical bores.
-3. **Multi-Hole 2.5D Extrusion (Tier-1B)**:
-   - Use **Eberly horizontal-ray + reflex-cone visibility bridges** with golden-ratio angular phase offsets (`((hIdx * 0.6180339887) % 1.0)`) to break horizontal Y collinearity ties across regular grids (such as `plate100_batch` and `flange72_batch`).
-   - Top and bottom caps **must reuse identical bridge indices** so opposing caps remain topologically symmetric.
-4. **Cusp Unpinching (`#802`)**: Keep `O(1)` Sheet-B midpoint unpinching on 4-incident cusp edges so equal-radius sphere-on-cylinder tangent booleans stay strictly 2-manifold without perturbation nudges.
-5. **Single-File Studio Constraint**: Keep `studio/veltrix_studio.html` 100% self-contained (zero local file imports, zero backend calls, zero `alert()`/`confirm()`/`prompt()`, `localStorage` wrapped in `try/catch`). Always keep `Rattle/AnTT` transpiler tabs, `BENCH_META`, and all 31 `#presetSelect` options working on click.
-6. **GLB Export Compliance (`#803`)**: Emit `VEC4` linear RGBA `COLOR_0` with 4-byte aligned binary chunks and `alphaMode: "BLEND"` when alpha < 1.0.
-
-## 3. Standard Verification Commands
-
-Run the relevant checks after any edit:
+Run these before committing any geometry, shader, or exporter changes:
 
 ```bash
-# 1. Build & smoke-test native C11/AVX2 CLI and MCP server
-make -C native clean all test
-
-# 2. Run the automated 26-task + 10-gate benchmark suite (requires numpy/scipy; optional SCULTA_BIN)
-SCULTA_BIN=/path/to/sculta python3 bench/run_tri_engine_suite.py
-
-# 3. Verify Bazel / Rattle formal workspace (on x86-64 Linux with Rattle bootstrap)
-(cd rattle_workspace && bazel test //...)
+make -C native clean all
+python3 bench/run_quad_engine_suite.py
 ```
 
-For `studio/veltrix_studio.html`, verify headlessly in Node.js before committing:
-- Extract Sections 1–4 of the inline `<script>` (`PRESETS`, `compileVeltrixScript`, `extractManifoldDualContour`) and assert **31/31 presets** pass `boundary === 0 && nonManifold === 0 && nonFinite === 0 && volume > 0` at `res = 64`.
-- Confirm sharp 3-plane box corner reconstruction error stays `< 1e-4` (baseline: `6.468e-8`).
-- Confirm WebGL viewport visually renders flat multi-hole plates mirror-flat (area-weighted `28°` crease-group normals) and small bores smooth with zero console errors.
+All **26/26** Track A/B/C tasks and **25/25** Track E capability & formal-proof gates (`G01`–`G25`) must pass with `0` compiler warnings under `-Wall -Wextra`.
 
-## 4. Coding Conventions & Known Gotchas
+## 3. Non-Negotiable Geometric & Format Invariants
 
-- **Zero Fabrication Rule**: Never invent, extrapolate, or hand-edit benchmark timings, IoU values, or binary sizes in `README.md`, `BENCH_META`, or `tri_engine_verified_report.json`. Re-run `bench/run_tri_engine_suite.py` to regenerate metrics.
-- **License Discipline**: Project code is `Apache-2.0` (matching `anthropics/rattle`). Do **not** copy GPL-3.0 code from `wrong-nebula/sculta`.
-- **Segment Count Preservation**: When raising default circle/hole segment counts in Studio or parser, preserve explicit low-polygon counts (e.g., `segs=6` on `a08_hex_nut`).
-- **Large Multi-Hole Ear-Clipping Performance**: Always keep the rotating cursor and pre-tagged reflex-vertex filter inside `earClip2D` so high-segment 100-hole caps stay fast in the browser.
-- **Keep Binaries Out of Git**: Never commit compiled `native/veltrix`, `native/veltrix-mcp`, or temporary benchmark renders (`*.png`, `*.svg`, `*.stl`, etc.); only `bench/ref_meshes_blender_5_3/*.glb` are tracked as ground-truth reference assets.
-- **Right-Panel Layout Hygiene**: In `studio/veltrix_studio.html`, keep metric labels (`shrink-0 whitespace-nowrap`) separate from truncated/wrapped values so badges never break awkwardly inside narrow side panels.
+1. **Closed Orientable 2-Manifold Gate (`--strict`)**:
+   - Every exported solid must satisfy `boundary_edges == 0`, `non_manifold_edges == 0`, `nan_verts == 0`, and signed `volume > 0.0` (`3F == 2E`).
+   - Do not re-enable inward Newton vertex pull on sharp QEF cells (`min_dot < 0.90`); sharp creases rely on singular-value-truncated Jacobi SVD to maintain sub-voxel corner precision (`IoU = 0.9966` across Track A).
+2. **Helper Solids & Scene Graph**:
+   - Variables starting with `_` (e.g., `_cutter`) are private construction helpers and must never appear as exported nodes in `--scene` GLB or path-traced renders.
+3. **Khronos glTF 2.0 Binary Alignment**:
+   - Keep `"asset":{"version":"2.0"}` (Khronos spec version, distinct from Veltrix engine version `0.0.1`), 4-byte JSON `0x20` padding, 4-byte `BIN\0` `0x00` padding, and `VEC4` linear RGBA `COLOR_0` with `"alphaMode":"BLEND"` whenever transparency/transmission is present.
+4. **Zero Tracked Build Binaries or Secrets**:
+   - Never commit compiled binaries (`native/veltrix`, `native/veltrix-mcp`), local absolute paths, or credentials.

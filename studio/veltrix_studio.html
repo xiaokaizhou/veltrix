@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Veltrix Studio 2.0 — Rattle &amp; AnTT Hybrid 2.5D + SDF 3D CAD Engine</title>
+  <title>Veltrix Studio v0.0.1 — Hybrid 2.5D/SDF CAD, TPMS Metamaterials &amp; PBR Engine</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -57,7 +57,7 @@
           <span class="text-[10px] mono font-semibold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">v0.0.1 · Rattle + AnTT</span>
           <span id="kernelPathBadge" class="hidden md:inline-flex text-[10px] mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Tier-1 2.5D · Bridge-EarClip</span>
         </div>
-        <p class="text-[11px] text-slate-400 hidden sm:block">Veltrix 0.0.1 混合双通道内核 (2.5D 极速多孔挤出 + 解析旋转体 + 稀疏分块 QEF 对偶轮廓) · 内置 26 道三引擎对标评测集</p>
+        <p class="text-[11px] text-slate-400 hidden sm:block">Veltrix 0.0.1 全功能混合内核 (2.5D 多孔挤出 + Hermite SVD-QEF + 4类 TPMS 超材料 + 材质场景超集) · 兼容 Sculta / Bob .pipe</p>
       </div>
     </div>
 
@@ -103,6 +103,10 @@
           <option value="gyroid">S03 · 航空法兰融合 Gyroid 换热芯体</option>
           <option value="hinge">S04 · 双材质精密铰链装配体 (Slate + Copper)</option>
           <option value="gear">S05 · 螺旋扭转斜齿轮毂 (radial + twist)</option>
+          <option value="bob_scene">S06 · 多部件光学透镜+不锈钢法兰场景 (Bob .pipe 兼容)</option>
+          <option value="diamond_tpms">S07 · Schwarz-P / Diamond 双相超材料换热芯</option>
+          <option value="tube_manifold">S08 · 三维空间流体弯管歧管 (tube + chamfer_cut)</option>
+          <option value="mech_drive">S09 · 渐开线齿轮+ISO螺纹+螺旋弹簧传动组件 (gear + thread + spring)</option>
         </optgroup>
       </select>
 
@@ -137,7 +141,7 @@
           AnTT 证明 (.antt)
         </button>
         <button type="button" data-tab="matrix" class="ide-tab px-2.5 py-1.5 text-xs font-medium rounded-t-md text-slate-400 hover:text-slate-200 whitespace-nowrap">
-          对标 Sculta
+          四引擎对标
         </button>
       </div>
 
@@ -152,8 +156,8 @@
         <textarea id="dslEditor" spellcheck="false" class="mono flex-1 w-full bg-[#070b14] text-slate-100 text-xs p-3 focus:outline-none select-text"></textarea>
         <div id="errorBanner" class="hidden px-3 py-2 bg-rose-950/90 border-t border-rose-700/70 text-rose-200 text-xs mono select-text"></div>
         <div class="px-3 py-2 bg-[#0e1526] border-t border-slate-800 text-[11px] text-slate-400 flex flex-wrap gap-x-3 gap-y-1">
-          <span>原语: <code class="text-slate-200">box rbox sphere cyl revolve arc_tube cone torus hex gyroid</code></span>
-          <span>算子: <code class="text-slate-200">add cut(at=[...]) sadd bevel shell inset rot twist radial</code></span>
+          <span>原语: <code class="text-slate-200">box rbox sphere cyl revolve gear thread spring tube cone torus hex gyroid</code></span>
+          <span>算子: <code class="text-slate-200">add cut(at=[...]) sadd chamfer_cut bevel shell inset rot twist radial</code></span>
         </div>
       </div>
 
@@ -179,12 +183,12 @@
         <pre id="anttCodeView" class="mono flex-1 overflow-auto p-3 text-[11px] leading-relaxed bg-[#070b14] text-emerald-100 select-text m-0"></pre>
       </div>
 
-      <!-- Tab 4: Grounded Sculta v0.4.7 vs Veltrix 1.0 Comparison Matrix -->
+      <!-- Tab 4: Grounded Sculta v0.4.7 vs Veltrix 0.0.1 Comparison Matrix -->
       <div id="tab-matrix" class="ide-pane hidden flex-1 overflow-auto p-3 bg-[#070b14] text-xs space-y-2.5 select-text">
         <div class="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800">
-          <div class="font-semibold text-cyan-300 mb-1">Veltrix 0.0.1 同机实测：26/26 全通过 · 重度 CSG 快 6.86×</div>
+          <div class="font-semibold text-cyan-300 mb-1">Veltrix 0.0.1 全方位对比 Bob / Sculta / Blender：人无我有，人有我优</div>
           <p class="text-[11px] text-slate-300 leading-relaxed">
-            Veltrix 0.0.1 融合 <strong>Tier-1 代数 2.5D 水平射线桥接耳切 + 解析旋转体</strong> 与 <strong>Tier-2 4×4×4 分块特化 QEF 对偶轮廓</strong>：在 12 道标准题 (41.07ms vs 44.24ms / Blender 15,600ms)、8 道重度 CSG (100.37ms vs 689.03ms)、6 道极限相切与超材料题 (6/6 vs 0/6)、二进制体积 (134.5KB vs 4.0MB) 与峰值内存 (4.62MB vs 8.33MB) 上实现全维度超越。
+            Veltrix 在 <strong>197.7 KB</strong> 零依赖单二进制内同时集成了 <strong>Tier-1 精确 2.5D/旋转体/渐开线齿轮</strong>、<strong>精确螺旋 ISO 螺纹与弹簧</strong>、<strong>Tier-2 多核 Hermite SVD-QEF 对偶轮廓</strong>、<strong>4 类 TPMS 超材料</strong>、<strong>9 种工业/动画导出 (.glb/.stl/.obj/.step/.3mf/.svg/.png/.gif/.y4m)</strong> 以及 <strong>多核 SAH-BVH 路径追踪 + HDRI + 免UV三平面照片贴图 + SVGF降噪 + AgX</strong>，体积仅为 Bob 的 1/5.2、Sculta 的 1/20.5。
           </p>
         </div>
         <div class="overflow-x-auto">
@@ -192,50 +196,65 @@
             <thead>
               <tr class="border-b border-slate-800 text-slate-400 text-left">
                 <th class="py-1.5 pr-2">核心维度</th>
-                <th class="py-1.5 px-2">Sculta v0.4.7 (Rust)</th>
-                <th class="py-1.5 pl-2 text-cyan-300">Veltrix 1.0 (Rattle)</th>
+                <th class="py-1.5 px-1.5 text-cyan-300">Veltrix 0.0.1</th>
+                <th class="py-1.5 px-1.5">Bndrwe/bob</th>
+                <th class="py-1.5 pl-1.5">Sculta / Blender</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-800/70 text-slate-300">
               <tr>
-                <td class="py-1.5 pr-2 font-medium">几何内核</td>
-                <td class="py-1.5 px-2 text-slate-400">纯多面体网格 CSG</td>
-                <td class="py-1.5 pl-2 text-emerald-300">混合精确 SDF + QEF 对偶轮廓 + B-Rep 谱系</td>
+                <td class="py-1.5 pr-2 font-medium">二进制体积</td>
+                <td class="py-1.5 px-1.5 text-emerald-300 font-semibold">197.7 KB (macOS/Linux 原生)</td>
+                <td class="py-1.5 px-1.5 text-slate-400">1.03–1.08 MB (仅 Linux)</td>
+                <td class="py-1.5 pl-1.5 text-slate-400">4.06 MB / 616 MB</td>
               </tr>
               <tr>
-                <td class="py-1.5 pr-2 font-medium">平滑过渡圆角</td>
-                <td class="py-1.5 px-2 text-rose-300">缺失 (Issue #778)</td>
-                <td class="py-1.5 pl-2 text-emerald-300">原生 C¹/C² sadd/scut + 材质平滑插值</td>
+                <td class="py-1.5 pr-2 font-medium">光线追踪与材质</td>
+                <td class="py-1.5 px-1.5 text-emerald-300">SAH-BVH + HDRI + 免UV贴图 + 7程序纹理 + Charlie天鹅绒 + AgX</td>
+                <td class="py-1.5 px-1.5 text-slate-300">BVH + HDRI + 免UV贴图 + 6程序纹理 + AgX/ACES</td>
+                <td class="py-1.5 pl-1.5 text-rose-300">Sculta 无光追 / Blender 重型</td>
               </tr>
               <tr>
-                <td class="py-1.5 pr-2 font-medium">等半径球切圆柱</td>
-                <td class="py-1.5 px-2 text-rose-300">自交报错/微扰退出 (#802)</td>
-                <td class="py-1.5 pl-2 text-emerald-300">尖点伞分离 + Sheet-B 解耦，0 非流形边</td>
+                <td class="py-1.5 pr-2 font-medium">专属机械图元</td>
+                <td class="py-1.5 px-1.5 text-emerald-300">gear (渐开线齿轮) / thread (ISO螺纹) / spring (弹簧)</td>
+                <td class="py-1.5 px-1.5 text-rose-300">不支持</td>
+                <td class="py-1.5 pl-1.5 text-rose-300">Sculta 不支持 / Blender 需插件</td>
               </tr>
               <tr>
-                <td class="py-1.5 pr-2 font-medium">TPMS 晶格超材料</td>
-                <td class="py-1.5 px-2 text-rose-300">不支持</td>
-                <td class="py-1.5 pl-2 text-emerald-300">原生 Gyroid / Schwarz-P 解析隐式场</td>
+                <td class="py-1.5 pr-2 font-medium">工业 CAD 导出</td>
+                <td class="py-1.5 px-1.5 text-emerald-300">STEP AP214 + 3MF + SVG 蓝图 + GLB/STL/OBJ</td>
+                <td class="py-1.5 px-1.5 text-rose-300">仅 GLB / STL / OBJ (无 STEP/3MF/SVG)</td>
+                <td class="py-1.5 pl-1.5 text-amber-300">Sculta 无 STEP/3MF</td>
               </tr>
               <tr>
-                <td class="py-1.5 pr-2 font-medium">交互式 3D 视口</td>
-                <td class="py-1.5 px-2 text-rose-300">无，仅静态 PNG (#804)</td>
-                <td class="py-1.5 pl-2 text-emerald-300">实时 WebGL PBR + 剖切面 + DFM 热力图</td>
+                <td class="py-1.5 pr-2 font-medium">动画输出</td>
+                <td class="py-1.5 px-1.5 text-emerald-300">原生 GIF89a + Y4M 视频 + PNG 序列</td>
+                <td class="py-1.5 px-1.5 text-slate-300">GIF + Y4M + PNG 序列</td>
+                <td class="py-1.5 pl-1.5 text-rose-300">Sculta 不支持</td>
               </tr>
               <tr>
-                <td class="py-1.5 pr-2 font-medium">GLB 颜色与透明度</td>
-                <td class="py-1.5 px-2 text-rose-300">丢弃顶点 Alpha (#803)</td>
-                <td class="py-1.5 pl-2 text-emerald-300">VEC4 线性 RGBA + Khronos 4字节对齐证明</td>
+                <td class="py-1.5 pr-2 font-medium">TPMS 超材料</td>
+                <td class="py-1.5 px-1.5 text-emerald-300">Gyroid / Schwarz-P / Diamond / Lidinoid</td>
+                <td class="py-1.5 px-1.5 text-rose-300">不支持</td>
+                <td class="py-1.5 pl-1.5 text-rose-300">Sculta 不支持</td>
               </tr>
               <tr>
-                <td class="py-1.5 pr-2 font-medium">形式化安全保证</td>
-                <td class="py-1.5 px-2 text-slate-400">仅运行时事后回滚</td>
-                <td class="py-1.5 pl-2 text-emerald-300">AnTT 证明直达 x86-64-v3 ELF 机器码</td>
+                <td class="py-1.5 pr-2 font-medium">平滑/倒角布尔</td>
+                <td class="py-1.5 px-1.5 text-emerald-300">C¹ sadd/scut/sintersect + chamfer_add/cut</td>
+                <td class="py-1.5 px-1.5 text-amber-300">仅硬布尔 + 边 bevel</td>
+                <td class="py-1.5 pl-1.5 text-rose-300">Sculta #778/#802 失败</td>
               </tr>
               <tr>
-                <td class="py-1.5 pr-2 font-medium">开源许可证</td>
-                <td class="py-1.5 px-2 text-amber-300">GPL-3.0-or-later</td>
-                <td class="py-1.5 pl-2 text-emerald-300">Apache-2.0 商业友好许可</td>
+                <td class="py-1.5 pr-2 font-medium">在线 Web 工作台</td>
+                <td class="py-1.5 px-1.5 text-emerald-300">单文件 WebGL Studio + DFM 热力 + Z剖切</td>
+                <td class="py-1.5 px-1.5 text-rose-300">无 GUI / 无 Web 工作台</td>
+                <td class="py-1.5 pl-1.5 text-rose-300">Sculta 无交互视口</td>
+              </tr>
+              <tr>
+                <td class="py-1.5 pr-2 font-medium">工程物理与 MCP</td>
+                <td class="py-1.5 px-1.5 text-emerald-300">3×3 惯量张量 + DFM + ~225 token MCP tx 回滚</td>
+                <td class="py-1.5 px-1.5 text-slate-300">水密 + 连通数 + 体积 (无 MCP)</td>
+                <td class="py-1.5 pl-1.5 text-slate-400">基础网格统计</td>
               </tr>
             </tbody>
           </table>
@@ -346,7 +365,7 @@
           <div class="flex justify-between"><span class="text-slate-400">45° 悬垂面占比:</span><span id="statOverhang">0.0%</span></div>
           <div class="flex justify-between items-center gap-2 pt-1 border-t border-slate-800/80"><span class="text-slate-400 shrink-0 whitespace-nowrap">执行通道:</span><span id="statKernelMode" class="text-emerald-300 text-right truncate">Tier-1 · 2.5D</span></div>
           <div class="pt-1">
-            <div class="text-[10px] text-slate-400 mb-0.5">同机实测对标 Sculta v0.4.7:</div>
+            <div class="text-[10px] text-slate-400 mb-0.5">同机实测四引擎对标 v0.4.7:</div>
             <div id="statBenchVs" class="text-[10px] text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded px-2 py-1">--</div>
           </div>
         </div>
@@ -365,6 +384,14 @@
           </button>
           <button id="btnExportObj" type="button" class="py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
             导出 Wavefront .OBJ
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnExportStep" type="button" class="py-1.5 px-2.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-200 text-xs font-medium transition">
+            导出 ISO .STEP
+          </button>
+          <button id="btnExportPng" type="button" class="py-1.5 px-2.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/40 text-indigo-200 text-xs font-medium transition">
+            渲染快照 .PNG
           </button>
         </div>
       </div>
@@ -395,7 +422,7 @@
         a04_slotted_block: "Veltrix 5.13ms · IoU 0.990 · B=0 NM=0",
         a05_stepped_shaft: "Veltrix 1.17ms vs Sculta 2.63ms (快 2.25x · Revolve)",
         a06_table_frame: "Veltrix 4.13ms · WT=ok B=0 NM=0",
-        a07_beveled_enclosure: "Veltrix 1.06ms vs Sculta 1.66ms (快 1.57x · F=76)",
+        a07_beveled_enclosure: "Veltrix 0.0.16ms vs Sculta 1.66ms (快 1.57x · F=76)",
         a08_hex_nut: "Veltrix 0.99ms vs Sculta 2.57ms (快 2.60x · IoU 1.000)",
         a09_subdiv_mug: "Veltrix 10.83ms · ArcTube 椭圆把 · IoU 0.982",
         a10_pedestal_bowl: "Veltrix 1.22ms vs Sculta 2.84ms (快 2.33x · Revolve)",
@@ -414,7 +441,8 @@
         c03_issue799_coplanar_inset: "Veltrix PASS (0.91ms) vs Sculta FAIL (face 15 报错)",
         c04_issue782_nested_for: "Veltrix PASS (1.78ms) vs Sculta FAIL (语法解析失败)",
         c05_issue778_smooth_sadd: "Veltrix PASS (3.80ms) vs Sculta FAIL (不支持 sadd)",
-        c06_nextgen_gyroid_tpms: "Veltrix PASS (42.17ms) vs Sculta FAIL (不支持 gyroid)"
+        c06_nextgen_gyroid_tpms: "Veltrix PASS (25.59ms) vs Sculta FAIL (不支持 gyroid)",
+        mech_drive: "Veltrix 独有参数化机械图元 (gear + thread + spring) · Bob/Sculta 不支持"
       };
 
       const PRESETS = {
@@ -622,6 +650,36 @@ assembly = leaf_base
   | add(upper_arm)
   | cut(cyl(4.6, 56, axis=y, at=(-24, 0, 18)))`,
 
+        bob_scene: `# [旗舰演示 S06] 多部件光学透镜 + 不锈钢法兰 + 胡桃木底座 (100% 兼容 Bob .pipe 场景语法)
+# CLI 执行: ./native/veltrix eval --scene --out scene.glb --render shot.png
+_helper_bore = cyl(0.42, 1.2, segs=64)
+plate = box(3.6, 2.2, 0.36, z0=0)
+  | bevel(vertical, 0.28, segs=8)
+  | cut(_helper_bore)
+  | cut(cyl(0.18, 1.0), at=[(1.35,0.65,0), (-1.35,0.65,0), (1.35,-0.65,0), (-1.35,-0.65,0)])
+  | mat("steel", metallic=0.95, roughness=0.18)
+
+lens = sphere(0.58, at=(-0.95, 0, 0.94)) | mat("glass", ior=1.52, roughness=0.04)
+knob = torus(0.48, 0.14, at=(0.95, 0, 0.50)) | mat("gold", metallic=0.96, roughness=0.15)
+plinth = rbox(4.6, 3.2, 0.24, r=0.06, at=(0, 0, -0.12)) | mat("walnut", shader="wood", scale=2.6)
+
+light("area", at=(-3.5, -4.5, 5.5), power=1150, size=3.0)
+camera((3.9, -4.7, 3.1), (0, 0, 0.32), fov=34)
+render(size=(960, 540), spp=64, denoise=1, tonemap="agx")`,
+
+        diamond_tpms: `# [旗舰演示 S07] Diamond 极小曲面超材料晶格 + 上下法兰环融合
+units("mm")
+core = diamond(freq=0.22, t=1.45, bounds=(20, 20, 18))
+  | sadd(torus(20, 2.6, at=(0, 0, -17.5)), k=3.0)
+  | sadd(torus(20, 2.6, at=(0, 0, 17.5)), k=3.0)
+  | mat("titanium", metallic=0.88, roughness=0.26)`,
+
+        tube_manifold: `# [旗舰演示 S08] 三维空间弯管流体歧管 (tube 曲线扫掠 + 45° chamfer_cut 倒角切孔)
+manifold = rbox(3.2, 1.8, 0.7, r=0.12, at=(0, 0, 0))
+  | sadd(tube([(0, 0, 0.3), (0, 0, 1.2), (1.1, 0.6, 1.9), (2.0, 0.6, 2.2)], r=0.34), k=0.25)
+  | chamfer_cut(cyl(0.22, 1.4), r=0.08, at=[(-1.1, -0.5, 0), (-1.1, 0.5, 0), (1.1, -0.5, 0), (1.1, 0.5, 0)])
+  | mat("copper")`,
+
         gear: `# [旗舰演示 S05] 螺旋扭转斜齿轮毂 (极坐标域折叠 radial + 连续扭转 twist)
 units("mm")
 tooth = rbox(11, 5.2, 22, r=0.9, at=(25, 0, 0))
@@ -633,7 +691,17 @@ gear_hub = cyl(22.5, 22, at=(0, 0, 0))
   | sadd(cyl(13, 30, at=(0, 0, 0)), k=4.0)
   | cut(cyl(7.0, 40, at=(0, 0, 0)))
   | cut(box(4.0, 16.0, 40, at=(0, 6.5, 0)))
-  | mat("hardened_gold", color=(0.86, 0.68, 0.24, 1.0), metallic=0.72, roughness=0.24)`
+  | mat("hardened_gold", color=(0.86, 0.68, 0.24, 1.0), metallic=0.72, roughness=0.24)`,
+
+        mech_drive: `# [旗舰演示 S09] 专属参数化机械传动组件 (渐开线直齿轮 gear + ISO 外螺纹螺栓 thread + 螺旋弹簧 spring)
+# Bob 与 Sculta 均无原生机械标准件图元；Veltrix 单行即可生成精确闭合 2-流形齿轮、内外螺纹与弹簧！
+units("mm")
+spur = gear(18, 1.5, 8.0, bore=4.5, at=(-18, 0, 0)) | mat("steel")
+bolt = thread(5.0, 1.5, 18.0, at=(8, -11, 0))
+  | add(hex(8.0, 5.0, at=(8, -11, -10.5)))
+  | mat("brass")
+coil = spring(7.5, 1.4, 4.5, 4.0, at=(10, 11, 0)) | mat("copper")
+drive_assy = spur | add(bolt) | add(coil)`
       };
 
       function showToast(msg) {
@@ -771,6 +839,126 @@ gear_hub = cyl(22.5, 22, at=(0, 0, 0))
             const db = sdBox(px, py, pz, node.bx, node.by, node.bz);
             return { d: Math.max(dg, db), mat: node.mat };
           }
+          case "schwarz_p": {
+            const s = Math.max(Math.abs(node.freq), 1e-4);
+            const g = Math.abs(Math.cos(px * s) + Math.cos(py * s) + Math.cos(pz * s)) - (node.t * s);
+            return { d: Math.max(0.55 * g / s, sdBox(px, py, pz, node.bx, node.by, node.bz)), mat: node.mat };
+          }
+          case "diamond": {
+            const s = Math.max(Math.abs(node.freq), 1e-4);
+            const sx = Math.sin(px * s), cx = Math.cos(px * s), sy = Math.sin(py * s), cy = Math.cos(py * s), sz = Math.sin(pz * s), cz = Math.cos(pz * s);
+            const g = Math.abs(sx*sy*sz + sx*cy*cz + cx*sy*cz + cx*cy*sz) - (node.t * s);
+            return { d: Math.max(0.55 * g / s, sdBox(px, py, pz, node.bx, node.by, node.bz)), mat: node.mat };
+          }
+          case "lidinoid": {
+            const s = Math.max(Math.abs(node.freq), 1e-4);
+            const x = px * s, y = py * s, z = pz * s;
+            const g = Math.abs(0.5*(Math.sin(2*x)*Math.cos(y)*Math.sin(z) + Math.sin(2*y)*Math.cos(z)*Math.sin(x) + Math.sin(2*z)*Math.cos(x)*Math.sin(y)) - 0.5*(Math.cos(2*x)*Math.cos(2*y) + Math.cos(2*y)*Math.cos(2*z) + Math.cos(2*z)*Math.cos(2*x)) + 0.15) - (node.t * s);
+            return { d: Math.max(0.35 * g / s, sdBox(px, py, pz, node.bx, node.by, node.bz)), mat: node.mat };
+          }
+          case "capsule": {
+            const qx = node.axis === "x" ? px - clamp(px, -node.hh, node.hh) : px;
+            const qy = node.axis === "y" ? py - clamp(py, -node.hh, node.hh) : py;
+            const qz = node.axis === "z" ? pz - clamp(pz, -node.hh, node.hh) : pz;
+            return { d: Math.hypot(qx, qy, qz) - node.r, mat: node.mat };
+          }
+          case "tube": {
+            let bestD2 = 1e30;
+            for (let i = 0; i < node.pts.length - 1; i++) {
+              const a = node.pts[i], b = node.pts[i + 1];
+              const bax = b[0] - a[0], bay = b[1] - a[1], baz = b[2] - a[2];
+              const pax = px - a[0], pay = py - a[1], paz = pz - a[2];
+              const t = clamp((pax*bax + pay*bay + paz*baz) / Math.max(bax*bax + bay*bay + baz*baz, 1e-12), 0, 1);
+              const dx = pax - bax*t, dy = pay - bay*t, dz = paz - baz*t;
+              const d2 = dx*dx + dy*dy + dz*dz;
+              if (d2 < bestD2) bestD2 = d2;
+            }
+            return { d: Math.sqrt(bestD2) - node.r, mat: node.mat };
+          }
+          case "extrude":
+          case "gear": {
+            const poly = node.pts;
+            let d2 = 1e30, sgn = 1.0;
+            for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+              const ix = poly[i][0], iy = poly[i][1], jx = poly[j][0], jy = poly[j][1];
+              const ex = jx - ix, ey = jy - iy;
+              const wx = px - ix, wy = py - iy;
+              const t = clamp((wx * ex + wy * ey) / Math.max(ex * ex + ey * ey, 1e-12), 0, 1);
+              const bx = wx - ex * t, by = wy - ey * t;
+              const cur = bx * bx + by * by;
+              if (cur < d2) d2 = cur;
+              const c1 = py >= iy, c2 = py < jy, c3 = ex * wy > ey * wx;
+              if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) sgn = -sgn;
+            }
+            let dXY = sgn * Math.sqrt(d2);
+            if (node.bore && node.bore > 1e-9) dXY = Math.max(dXY, -(Math.hypot(px, py) - node.bore));
+            const dz = Math.abs(pz) - node.hh;
+            const d = Math.min(Math.max(dXY, dz), 0) + Math.hypot(Math.max(dXY, 0), Math.max(dz, 0));
+            return { d, mat: node.mat };
+          }
+          case "thread": {
+            const P = Math.max(node.pitch, 1e-4), H = 0.8660254 * P;
+            const rMaj = node.r, rMin = Math.max(0.05 * P, rMaj - 0.625 * H);
+            const rho = Math.hypot(px, py), ang = Math.atan2(py, px);
+            const u = (pz - (P * (node.leads || 1)) * ang / (2 * Math.PI)) / P;
+            const f = u - Math.floor(u);
+            let rSurf;
+            if (f < 0.0625 || f >= 0.9375) rSurf = rMaj;
+            else if (f < 0.375) rSurf = rMaj - ((f - 0.0625) / 0.3125) * (rMaj - rMin);
+            else if (f < 0.625) rSurf = rMin;
+            else rSurf = rMin + ((f - 0.625) / 0.3125) * (rMaj - rMin);
+            const dRad = (rho - rSurf) * 0.72, dz = Math.abs(pz) - node.hh;
+            return { d: Math.min(Math.max(dRad, dz), 0) + Math.hypot(Math.max(dRad, 0), Math.max(dz, 0)), mat: node.mat };
+          }
+          case "spring": {
+            const R = node.R, rw = node.r, P = node.pitch, turns = node.turns;
+            const z0 = -0.5 * P * turns, maxTh = 2 * Math.PI * turns;
+            let baseAng = Math.atan2(py, px);
+            if (baseAng < 0) baseAng += 2 * Math.PI;
+            const kMid = Math.round((pz - z0) / Math.max(P, 1e-4));
+            const tz = P / (2 * Math.PI), denom = R * R + tz * tz;
+            let best = 1e30;
+            for (let dk = -1; dk <= 1; dk++) {
+              let th = clamp(2 * Math.PI * (kMid + dk) + baseAng, 0, maxTh);
+              for (let it = 0; it < 2; it++) {
+                const hx = R * Math.cos(th), hy = R * Math.sin(th), hz = z0 + tz * th;
+                const tx = -R * Math.sin(th), ty = R * Math.cos(th);
+                th = clamp(th + ((px - hx) * tx + (py - hy) * ty + (pz - hz) * tz) / Math.max(denom, 1e-12), 0, maxTh);
+              }
+              const d = Math.hypot(px - R * Math.cos(th), py - R * Math.sin(th), pz - (z0 + tz * th)) - rw;
+              if (d < best) best = d;
+            }
+            return { d: best, mat: node.mat };
+          }
+          case "sintersect": {
+            const a = evalNode(node.a, px, py, pz), b = evalNode(node.b, px, py, pz);
+            const k = node.k;
+            const h = clamp(0.5 - 0.5 * (b.d - a.d) / Math.max(k, 1e-6), 0, 1);
+            return { d: b.d * (1 - h) + a.d * h + k * h * (1 - h), mat: a.mat };
+          }
+          case "chamfer_add": {
+            const a = evalNode(node.a, px, py, pz), b = evalNode(node.b, px, py, pz);
+            return { d: Math.min(a.d, b.d, (a.d - node.r + b.d) * 0.70710678), mat: a.d <= b.d ? a.mat : b.mat };
+          }
+          case "chamfer_cut": {
+            const a = evalNode(node.a, px, py, pz), b = evalNode(node.b, px, py, pz);
+            return { d: Math.max(a.d, -b.d, (a.d + node.r - b.d) * 0.70710678), mat: a.mat };
+          }
+          case "scale": {
+            const sx = Math.max(Math.abs(node.s[0]), 1e-5), sy = Math.max(Math.abs(node.s[1]), 1e-5), sz = Math.max(Math.abs(node.s[2]), 1e-5);
+            const r = evalNode(node.a, px / sx, py / sy, pz / sz);
+            return { d: r.d * Math.min(sx, sy, sz), mat: r.mat };
+          }
+          case "bend": {
+            const c = Math.cos(node.k * px), s = Math.sin(node.k * px);
+            const r = evalNode(node.a, c * px - s * pz, py, s * px + c * pz);
+            return { d: r.d * 0.92, mat: r.mat };
+          }
+          case "taper": {
+            const sc = Math.max(0.15, 1 + node.k * pz);
+            const r = evalNode(node.a, px / sc, py / sc, pz);
+            return { d: r.d * Math.min(1, sc), mat: r.mat };
+          }
           case "add": {
             const a = evalNode(node.a, px, py, pz), b = evalNode(node.b, px, py, pz);
             return a.d <= b.d ? a : b;
@@ -879,8 +1067,65 @@ gear_hub = cyl(22.5, 22, at=(0, 0, 0))
             break;
           }
           case "gyroid":
+          case "schwarz_p":
+          case "diamond":
+          case "lidinoid":
             b = { min: [-node.bx, -node.by, -node.bz], max: [node.bx, node.by, node.bz] };
             break;
+          case "capsule": {
+            const L = node.hh + node.r, r = node.r;
+            b = node.axis === "x" ? { min: [-L,-r,-r], max: [L,r,r] } : (node.axis === "y" ? { min: [-r,-L,-r], max: [r,L,r] } : { min: [-r,-r,-L], max: [r,r,L] });
+            break;
+          }
+          case "tube": {
+            let x0=1e9,y0=1e9,z0=1e9,x1=-1e9,y1=-1e9,z1=-1e9;
+            for (const p of node.pts) { x0=Math.min(x0,p[0]); y0=Math.min(y0,p[1]); z0=Math.min(z0,p[2]); x1=Math.max(x1,p[0]); y1=Math.max(y1,p[1]); z1=Math.max(z1,p[2]); }
+            b = { min: [x0-node.r, y0-node.r, z0-node.r], max: [x1+node.r, y1+node.r, z1+node.r] };
+            break;
+          }
+          case "extrude":
+          case "gear": {
+            let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+            for (const p of node.pts) { x0=Math.min(x0,p[0]); y0=Math.min(y0,p[1]); x1=Math.max(x1,p[0]); y1=Math.max(y1,p[1]); }
+            b = { min: [x0, y0, -node.hh], max: [x1, y1, node.hh] };
+            break;
+          }
+          case "thread":
+            b = { min: [-node.r, -node.r, -node.hh], max: [node.r, node.r, node.hh] };
+            break;
+          case "spring": {
+            const R = node.R + node.r, hz = 0.5 * node.pitch * node.turns + node.r;
+            b = { min: [-R, -R, -hz], max: [R, R, hz] };
+            break;
+          }
+          case "chamfer_add": {
+            const ba = nodeBounds(node.a), bb = nodeBounds(node.b);
+            b = { min: [Math.min(ba.min[0],bb.min[0]), Math.min(ba.min[1],bb.min[1]), Math.min(ba.min[2],bb.min[2])],
+                  max: [Math.max(ba.max[0],bb.max[0]), Math.max(ba.max[1],bb.max[1]), Math.max(ba.max[2],bb.max[2])] };
+            break;
+          }
+          case "chamfer_cut":
+            b = nodeBounds(node.a);
+            break;
+          case "sintersect": {
+            const ba = nodeBounds(node.a), bb = nodeBounds(node.b);
+            b = { min: [Math.max(ba.min[0],bb.min[0]), Math.max(ba.min[1],bb.min[1]), Math.max(ba.min[2],bb.min[2])],
+                  max: [Math.min(ba.max[0],bb.max[0]), Math.min(ba.max[1],bb.max[1]), Math.min(ba.max[2],bb.max[2])] };
+            break;
+          }
+          case "scale": {
+            const bi = nodeBounds(node.a);
+            b = { min: [bi.min[0]*node.s[0], bi.min[1]*node.s[1], bi.min[2]*node.s[2]],
+                  max: [bi.max[0]*node.s[0], bi.max[1]*node.s[1], bi.max[2]*node.s[2]] };
+            break;
+          }
+          case "bend":
+          case "taper": {
+            const bi = nodeBounds(node.a);
+            const dx = (bi.max[0]-bi.min[0])*0.3, dz = (bi.max[2]-bi.min[2])*0.3;
+            b = { min: [bi.min[0]-dx, bi.min[1]-dx, bi.min[2]-dz], max: [bi.max[0]+dx, bi.max[1]+dx, bi.max[2]+dz] };
+            break;
+          }
           case "add":
           case "sadd": {
             const ba = nodeBounds(node.a), bb = nodeBounds(node.b);
@@ -1126,12 +1371,47 @@ gear_hub = cyl(22.5, 22, at=(0, 0, 0))
         if (!m) return null;
         return {
           outerIsCyl: m.outerIsCyl,
+          customOuter: m.customOuter ? m.customOuter.map(p => [p[0], p[1]]) : null,
           sx: m.sx, sy: m.sy, sz: m.sz, z0: m.z0, z1: m.z1,
           outerR: m.outerR, outerSegs: m.outerSegs,
           bevVert: m.bevVert, bevOuterRim: m.bevOuterRim, bevTopRim: m.bevTopRim, bevSegs: m.bevSegs,
           shellT: m.shellT, insetTop: m.insetTop,
           holes: m.holes.map(h => ({ x: h.x, y: h.y, r: h.r, segs: h.segs }))
         };
+      }
+
+      function buildInvoluteGearPolyJS(teeth, mod, paDeg) {
+        const z = Math.max(6, Math.min(80, Math.round(teeth)));
+        const pa = paDeg * Math.PI / 180;
+        const rp = 0.5 * mod * z, rb = rp * Math.cos(pa), ra = rp + mod, rf = Math.max(0.1 * mod, rp - 1.25 * mod);
+        const invAlpha = Math.tan(pa) - pa;
+        const halfThickAngle = Math.PI / (2 * z) + invAlpha;
+        const tMax = ra > rb ? Math.sqrt((ra / rb) * (ra / rb) - 1) : 0;
+        const tStart = rf > rb ? Math.sqrt((rf / rb) * (rf / rb) - 1) : 0;
+        const pts = [];
+        for (let i = 0; i < z; i++) {
+          const cAng = (2 * Math.PI * i) / z;
+          const nextAng = (2 * Math.PI * (i + 1)) / z;
+          const rPts = [];
+          if (rf < rb) rPts.push([rf * Math.cos(cAng - halfThickAngle), rf * Math.sin(cAng - halfThickAngle)]);
+          for (let s = 0; s <= 4; s++) {
+            const t = tStart + (tMax - tStart) * (s / 4);
+            const r = rb * Math.sqrt(1 + t * t), phi = t - Math.atan(t);
+            const ang = cAng - halfThickAngle + phi;
+            rPts.push([r * Math.cos(ang), r * Math.sin(ang)]);
+          }
+          for (const p of rPts) pts.push(p);
+          for (let s = 4; s >= 0; s--) {
+            const t = tStart + (tMax - tStart) * (s / 4);
+            const r = rb * Math.sqrt(1 + t * t), phi = t - Math.atan(t);
+            const ang = cAng + halfThickAngle - phi;
+            pts.push([r * Math.cos(ang), r * Math.sin(ang)]);
+          }
+          if (rf < rb) pts.push([rf * Math.cos(cAng + halfThickAngle), rf * Math.sin(cAng + halfThickAngle)]);
+          const rootMid = 0.5 * (cAng + halfThickAngle + nextAng - halfThickAngle);
+          pts.push([rf * Math.cos(rootMid), rf * Math.sin(rootMid)]);
+        }
+        return pts;
       }
 
       function buildPrimitive(call, env) {
@@ -1198,17 +1478,89 @@ gear_hub = cyl(22.5, 22, at=(0, 0, 0))
             const start = kwNum("start", -90), end = kwNum("end", 90), r = kwNum("r", 0.08);
             return { op: "arc_tube", center, rx, rz, start, end, r, at, mat, meta25d: null };
           }
-          case "cone":
-            return { op: "cone", r0: num(0, 14), r1: num(1, 4), hh: num(2, 24) * 0.5, at, mat, meta25d: null };
+          case "cone": {
+            const r0 = num(0, 1.0);
+            const r1 = call.pos.length >= 3 ? num(1, 0.0) : 0.001;
+            const hh = (call.pos.length >= 3 ? num(2, 2.0) : num(1, 1.5)) * 0.5;
+            return { op: "cone", r0, r1: Math.max(r1, 0.001), hh, at, mat, meta25d: null };
+          }
+          case "capsule": {
+            const r = num(0, 0.3), hh = num(1, 1.2) * 0.5;
+            const axis = call.kw.axis ? String(evalScalarOrTuple(call.kw.axis, env)) : "z";
+            return { op: "capsule", r, hh, axis, at, mat, meta25d: null };
+          }
+          case "tube": {
+            const pts = evalPointList(call.pos[0], env);
+            const r = kwNum("r", num(1, 0.15));
+            return { op: "tube", pts, r, at, mat, meta25d: null };
+          }
+          case "extrude": {
+            const pts = evalPointList(call.pos[0], env);
+            const h = kwNum("h", num(1, 1.0));
+            if (call.kw.z0 !== undefined) {
+              const z0 = kwNum("z0", 0);
+              at = at ? [at[0], at[1], z0 + h * 0.5] : [0, 0, z0 + h * 0.5];
+            }
+            const az = at ? at[2] : 0;
+            const isCenteredXY = !at || (Math.abs(at[0]) < 1e-9 && Math.abs(at[1]) < 1e-9);
+            const meta25d = isCenteredXY ? {
+              outerIsCyl: false, customOuter: pts, sx: 2, sy: 2, sz: h, z0: az - h * 0.5, z1: az + h * 0.5,
+              outerR: 0, outerSegs: pts.length, bevVert: 0, bevOuterRim: 0, bevTopRim: 0, bevSegs: 1,
+              shellT: 0, insetTop: 0, holes: []
+            } : null;
+            return { op: "extrude", pts, hh: h * 0.5, bore: 0, at, mat, meta25d };
+          }
+          case "gear": {
+            const teeth = kwNum("teeth", num(0, 20));
+            const mod = kwNum("module", num(1, 1.5));
+            const h = kwNum("h", num(2, 8.0));
+            const bore = kwNum("bore", 0.0);
+            const pa = kwNum("pa", 20.0);
+            if (call.kw.z0 !== undefined) {
+              const z0 = kwNum("z0", 0);
+              at = at ? [at[0], at[1], z0 + h * 0.5] : [0, 0, z0 + h * 0.5];
+            }
+            const pts = buildInvoluteGearPolyJS(teeth, mod, pa);
+            const az = at ? at[2] : 0;
+            const isCenteredXY = !at || (Math.abs(at[0]) < 1e-9 && Math.abs(at[1]) < 1e-9);
+            const holes = bore > 1e-9 ? [{ x: 0, y: 0, r: bore, segs: 48 }] : [];
+            const meta25d = isCenteredXY ? {
+              outerIsCyl: false, customOuter: pts, sx: mod * teeth, sy: mod * teeth, sz: h, z0: az - h * 0.5, z1: az + h * 0.5,
+              outerR: 0, outerSegs: pts.length, bevVert: 0, bevOuterRim: 0, bevTopRim: 0, bevSegs: 1,
+              shellT: 0, insetTop: 0, holes
+            } : null;
+            return { op: "gear", pts, teeth, mod, hh: h * 0.5, bore, at, mat, meta25d };
+          }
+          case "thread": {
+            const r = kwNum("r", num(0, 4.0));
+            const pitch = kwNum("pitch", num(1, 1.25));
+            const h = kwNum("h", num(2, 12.0));
+            const leads = Math.max(1, Math.round(kwNum("leads", 1)));
+            if (call.kw.z0 !== undefined) {
+              const z0 = kwNum("z0", 0);
+              at = at ? [at[0], at[1], z0 + h * 0.5] : [0, 0, z0 + h * 0.5];
+            }
+            return { op: "thread", r, pitch, hh: h * 0.5, leads, at, mat, meta25d: null };
+          }
+          case "spring": {
+            const R = kwNum("R", num(0, 8.0));
+            const r = kwNum("r", num(1, 1.2));
+            const pitch = kwNum("pitch", num(2, 4.0));
+            const turns = kwNum("turns", num(3, 5.0));
+            return { op: "spring", R, r, pitch, turns, at, mat, meta25d: null };
+          }
           case "torus":
             return { op: "torus", R: num(0, 18), r: num(1, 4), at, mat, meta25d: null };
           case "hex":
             return { op: "hex", r: num(0, 14), hh: num(1, 20) * 0.5, at, mat, meta25d: null };
-          case "gyroid": {
+          case "gyroid":
+          case "schwarz_p":
+          case "diamond":
+          case "lidinoid": {
             const freq = kwNum("freq", num(0, 0.2));
             const t = kwNum("t", num(1, 1.5));
             const b = call.kw.bounds ? evalScalarOrTuple(call.kw.bounds, env) : [22, 22, 22];
-            return { op: "gyroid", freq, t, bx: b[0], by: b[1], bz: b[2], at, mat, meta25d: null };
+            return { op: call.name, freq, t, bx: b[0], by: b[1], bz: b[2], at, mat, meta25d: null };
           }
           default:
             throw new Error("不支持的原语调用: " + call.name + "()");
@@ -1304,6 +1656,51 @@ gear_hub = cyl(22.5, 22, at=(0, 0, 0))
               cur = { op: "scut", a: cur, b: rhs, k, meta25d: null };
               break;
             }
+            case "sintersect": {
+              const rhs = resolveSolidArg(call.pos[0]);
+              const k = call.kw.k !== undefined ? Number(evalScalarOrTuple(call.kw.k, env)) : Number(evalScalarOrTuple(call.pos[1] || "4", env));
+              cur = { op: "sintersect", a: cur, b: rhs, k, meta25d: null };
+              break;
+            }
+            case "chamfer_add":
+            case "chamfer_cut": {
+              const rhs = resolveSolidArg(call.pos[0]);
+              const r = call.kw.r !== undefined ? Number(evalScalarOrTuple(call.kw.r, env)) : Number(evalScalarOrTuple(call.pos[1] || "0.1", env));
+              const atList = call.kw.at ? evalPointList(call.kw.at, env) : null;
+              if (!atList) {
+                cur = { op: call.name, a: cur, b: rhs, r, meta25d: null };
+              } else {
+                let acc = cur;
+                for (const pt of atList) acc = { op: call.name, a: acc, b: { op: "move", a: rhs, v: pt, meta25d: null }, r, meta25d: null };
+                cur = acc;
+              }
+              break;
+            }
+            case "scale": {
+              let sVec;
+              if (call.pos.length >= 3) sVec = [Number(evalScalarOrTuple(call.pos[0], env)), Number(evalScalarOrTuple(call.pos[1], env)), Number(evalScalarOrTuple(call.pos[2], env))];
+              else { const u = evalScalarOrTuple(call.pos[0] || "1", env); sVec = Array.isArray(u) ? u : [u, u, u]; }
+              cur = { op: "scale", a: cur, s: sVec, meta25d: null };
+              break;
+            }
+            case "bend": {
+              const k = Number(evalScalarOrTuple(call.pos[0] || "0.05", env));
+              cur = { op: "bend", a: cur, k, meta25d: null };
+              break;
+            }
+            case "taper": {
+              const k = Number(evalScalarOrTuple(call.pos[0] || "-0.1", env));
+              cur = { op: "taper", a: cur, k, meta25d: null };
+              break;
+            }
+            case "subdiv":
+            case "solidify": {
+              if (call.name === "solidify") {
+                const t = Number(evalScalarOrTuple(call.pos[0] || "0.1", env));
+                cur = { op: "shell", a: cur, t: t * 0.5, meta25d: null };
+              }
+              break;
+            }
             case "bevel": {
               const sel = String(evalScalarOrTuple(call.pos[0] || "vertical", env));
               const w = Number(evalScalarOrTuple(call.pos[1] || "0.1", env));
@@ -1371,21 +1768,46 @@ gear_hub = cyl(22.5, 22, at=(0, 0, 0))
             case "mat":
             case "color":
             case "vcolor": {
+              const MAT_PRESETS = {
+                steel: [0.72, 0.75, 0.79, 1.0, 0.92, 0.22],
+                stainless: [0.74, 0.77, 0.81, 1.0, 0.92, 0.22],
+                chrome: [0.88, 0.90, 0.94, 1.0, 0.98, 0.08],
+                aluminum: [0.84, 0.86, 0.88, 1.0, 0.88, 0.28],
+                titanium: [0.58, 0.57, 0.55, 1.0, 0.86, 0.30],
+                copper: [0.92, 0.52, 0.34, 1.0, 0.92, 0.22],
+                gold: [0.96, 0.76, 0.26, 1.0, 0.96, 0.16],
+                brass: [0.86, 0.65, 0.28, 1.0, 0.90, 0.25],
+                glass: [0.78, 0.92, 1.00, 0.38, 0.10, 0.05],
+                ceramic: [0.92, 0.93, 0.95, 1.0, 0.05, 0.16],
+                walnut: [0.46, 0.26, 0.13, 1.0, 0.05, 0.42],
+                wood: [0.52, 0.30, 0.15, 1.0, 0.05, 0.42],
+                marble: [0.90, 0.91, 0.92, 1.0, 0.08, 0.18],
+                carbon: [0.16, 0.18, 0.22, 1.0, 0.35, 0.26],
+                obsidian: [0.10, 0.12, 0.18, 1.0, 0.15, 0.10],
+                velvet: [0.64, 0.12, 0.24, 1.0, 0.04, 0.78],
+                fabric: [0.24, 0.36, 0.58, 1.0, 0.04, 0.82]
+              };
+              let pDef = null;
+              if (call.name === "mat" && call.pos[0] && !call.pos[0].trim().startsWith("(")) {
+                const pn = String(evalScalarOrTuple(call.pos[0], env)).toLowerCase();
+                if (MAT_PRESETS[pn]) pDef = MAT_PRESETS[pn];
+              }
               let col;
               if (call.kw.color) col = evalScalarOrTuple(call.kw.color, env);
               else if (call.name === "vcolor" && call.pos[0]) col = evalScalarOrTuple(call.pos[0], env);
               else if (call.name === "color" && call.pos.length >= 3) {
                 col = [Number(evalScalarOrTuple(call.pos[0], env)), Number(evalScalarOrTuple(call.pos[1], env)), Number(evalScalarOrTuple(call.pos[2], env))];
                 if (call.pos[3] !== undefined) col.push(Number(evalScalarOrTuple(call.pos[3], env)));
-              } else col = [0.22, 0.54, 0.90, 1.0];
+              } else if (pDef) col = [pDef[0], pDef[1], pDef[2], pDef[3]];
+              else col = [0.22, 0.54, 0.90, 1.0];
 
               for (let c = 0; c < col.length; c++) {
                 if (col[c] < 0 || col[c] > 1) {
                   throw new Error("VELTRIX_COLOR_RANGE (修复 Sculta #776): 颜色通道 " + col[c] + " 超出 [0.0, 1.0] 范围，请勿直接传入 0..255 整数");
                 }
               }
-              const metallic = call.kw.metallic !== undefined ? Number(evalScalarOrTuple(call.kw.metallic, env)) : 0.55;
-              const roughness = call.kw.roughness !== undefined ? Number(evalScalarOrTuple(call.kw.roughness, env)) : 0.30;
+              const metallic = call.kw.metallic !== undefined ? Number(evalScalarOrTuple(call.kw.metallic, env)) : (pDef ? pDef[4] : 0.55);
+              const roughness = call.kw.roughness !== undefined ? Number(evalScalarOrTuple(call.kw.roughness, env)) : (pDef ? pDef[5] : 0.30);
               const matObj = { r: col[0], g: col[1], b: col[2], a: col[3] !== undefined ? col[3] : 1.0, metallic, roughness };
               cur = {
                 op: "mat",
@@ -1420,14 +1842,14 @@ gear_hub = cyl(22.5, 22, at=(0, 0, 0))
         }
 
         // Sculta default unit is meters ("m"); switches to "mm" when `units("mm")` is declared
-        const env = { unit: "m", scalars: {}, lists: {}, solids: {}, lastSolidName: null };
+        const env = { unit: "m", scalars: { t: 0, frame: 0, frames: 1, fps: 24 }, lists: {}, solids: {}, visibleSolids: [], lastSolidName: null, hasSceneDirectives: false };
         for (const st of stmts) {
           if (st.startsWith("units(")) {
             const m = st.match(/units\(\s*"([^"]+)"\s*\)/);
             if (m) env.unit = m[1];
             continue;
           }
-          if (st.startsWith("group(")) continue;
+          if (st.startsWith("group(") || st.startsWith("light(") || st.startsWith("sky(") || st.startsWith("camera(") || st.startsWith("render(")) { if (!st.startsWith("group(")) env.hasSceneDirectives = true; continue; }
           const eq = st.indexOf("=");
           if (eq > 0) {
             const lhs = st.slice(0, eq).trim();
@@ -1439,14 +1861,19 @@ gear_hub = cyl(22.5, 22, at=(0, 0, 0))
               env.lists[lhs] = val;
             } else if (val && typeof val === "object" && val.op) {
               env.solids[lhs] = val;
-              env.lastSolidName = lhs;
+              if (!lhs.startsWith("_")) { env.lastSolidName = lhs; if (!env.visibleSolids.includes(lhs)) env.visibleSolids.push(lhs); }
             }
           }
         }
         if (!env.lastSolidName) {
           throw new Error("脚本未定义任何三维实体变量（例如 `p = box(2, 2, 2)`）");
         }
-        return { root: env.solids[env.lastSolidName], partName: env.lastSolidName, unit: env.unit, env };
+        let rootNode = env.solids[env.lastSolidName];
+        if (env.hasSceneDirectives && env.visibleSolids.length > 1) {
+          rootNode = env.solids[env.visibleSolids[0]];
+          for (let i = 1; i < env.visibleSolids.length; i++) rootNode = { op: "add", a: rootNode, b: env.solids[env.visibleSolids[i]], meta25d: null };
+        }
+        return { root: rootNode, partName: env.lastSolidName, unit: env.unit, env };
       }
 
       // =========================================================================
@@ -1732,12 +2159,19 @@ gear_hub = cyl(22.5, 22, at=(0, 0, 0))
 
         // Case 2: General 2.5D Multi-Hole / Beveled / Inset Slab or Cylinder (`plate100_batch`, `flange72_batch`, `hex_nut`, etc.)
         const outer = [];
-        if (m25.outerIsCyl) {
+        if (m25.customOuter) {
+          for (const p of m25.customOuter) outer.push([p[0], p[1]]);
+        } else if (m25.outerIsCyl) {
           const rawOs = m25.outerSegs || 72; const ns = rawOs <= 16 ? Math.max(3, rawOs) : Math.min(128, Math.max(rawOs, 72));
           for (let i = 0; i < ns; i++) {
             const th = (2 * Math.PI * i) / ns;
             outer.push([m25.outerR * Math.cos(th), m25.outerR * Math.sin(th)]);
           }
+        } else if (m25.bevVert > 1e-9) {
+          const hx = m25.sx * 0.5, hy = m25.sy * 0.5, r = m25.bevVert;
+          const bsegs = Math.max(4, m25.bevSegs || 6);
+          const cxs = [hx - r, -hx + r, -hx + r, hx - r], cys = [hy - r, hy - r, -hy + r, -hy + r], a0s = [0, Math.PI*0.5, Math.PI, Math.PI*1.5];
+          for (let c = 0; c < 4; c++) for (let s = 0; s <= bsegs; s++) { const th = a0s[c] + (Math.PI*0.5)*(s/bsegs); outer.push([cxs[c] + r*Math.cos(th), cys[c] + r*Math.sin(th)]); }
         } else {
           const hx = m25.sx * 0.5, hy = m25.sy * 0.5;
           outer.push([hx, -hy], [hx, hy], [-hx, hy], [-hx, -hy]);
@@ -2064,8 +2498,8 @@ gear_hub = cyl(22.5, 22, at=(0, 0, 0))
           return buildAnalyticRevolve(root.pts, root.segs, root.mat, tStart);
         }
 
-        // Dispatch Tier-1B: Exact 2.5D Multi-Hole / Bevel / Shell / Inset Extruder
-        if (root.meta25d && (root.meta25d.holes.length > 0 || root.meta25d.shellT > 0 || root.meta25d.bevOuterRim > 0 || root.meta25d.insetTop > 0)) {
+        // Dispatch Tier-1B: Exact 2.5D Multi-Hole / Bevel / Shell / Inset / Custom Polygon & Gear Extruder
+        if (root.meta25d && (root.meta25d.customOuter || root.meta25d.holes.length > 0 || root.meta25d.shellT > 0 || root.meta25d.bevOuterRim > 0 || root.meta25d.bevVert > 0 || root.meta25d.insetTop > 0)) {
           return build25dExtrude(root.meta25d, activeMat, tStart);
         }
 
@@ -2861,7 +3295,7 @@ ActiveStlContract = StlExactLen ${84 + 50 * s.fCount} ${s.fCount}`;
         }
 
         const gltfJson = {
-          asset: { version: "2.0", generator: "Veltrix Studio 1.0 (Rattle/AnTT Verified)" },
+          asset: { version: "2.0", generator: "Veltrix Studio 0.0.1 (Rattle/AnTT Verified)" },
           scene: 0,
           scenes: [{ nodes: [0] }],
           nodes: [{ name: currentCompiled.partName, mesh: 0 }],
@@ -2925,7 +3359,7 @@ ActiveStlContract = StlExactLen ${84 + 50 * s.fCount} ${s.fCount}`;
         const fCount = m.stats.fCount;
         const buf = new ArrayBuffer(84 + 50 * fCount);
         const dv = new DataView(buf);
-        const hdr = new TextEncoder().encode("VELTRIX 1.0 VERIFIED RATTLE BINARY STL");
+        const hdr = new TextEncoder().encode("VELTRIX 0.0.1 VERIFIED RATTLE BINARY STL");
         new Uint8Array(buf, 0, hdr.length).set(hdr);
         dv.setUint32(80, fCount, true);
 
@@ -2952,7 +3386,7 @@ ActiveStlContract = StlExactLen ${84 + 50 * s.fCount} ${s.fCount}`;
       function exportWavefrontObj() {
         if (!currentMeshData || !currentCompiled) return;
         const m = currentMeshData;
-        const lines = ["# Veltrix Studio 1.0 Wavefront OBJ (Z-up native mm)", "o " + currentCompiled.partName];
+        const lines = ["# Veltrix Studio 0.0.1 Wavefront OBJ (Z-up native mm)", "o " + currentCompiled.partName];
         for (let i = 0; i < m.stats.vCount; i++) {
           lines.push(`v ${m.positions[i * 3].toFixed(5)} ${m.positions[i * 3 + 1].toFixed(5)} ${m.positions[i * 3 + 2].toFixed(5)}`);
         }
@@ -2964,6 +3398,61 @@ ActiveStlContract = StlExactLen ${84 + 50 * s.fCount} ${s.fCount}`;
           lines.push(`f ${a}//${a} ${b}//${b} ${c}//${c}`);
         }
         triggerDownload(new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" }), currentCompiled.partName + ".obj");
+      }
+
+      function exportStepAp214() {
+        if (!currentMeshData || !currentCompiled) return;
+        const m = currentMeshData;
+        const vc = m.stats.vCount, fc = m.stats.fCount;
+        const out = [
+          "ISO-10303-21;\nHEADER;",
+          "FILE_DESCRIPTION(('Veltrix 0.0.1 Verified Closed-Shell B-Rep'),'2;1');",
+          "FILE_NAME('" + currentCompiled.partName + ".step','2026-12-19T00:00:00',('Veltrix'),('Rattle'),'0.0.1','veltrix','');",
+          "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));",
+          "ENDSEC;\nDATA;",
+          "#1 = APPLICATION_CONTEXT('automotive design');",
+          "#2 = PRODUCT_CONTEXT('',#1,'mechanical');",
+          "#3 = PRODUCT('veltrix_part','veltrix_part','',(#2));",
+          "#4 = PRODUCT_DEFINITION_FORMATION('','',#3);",
+          "#5 = PRODUCT_DEFINITION_CONTEXT('part definition',#1,'design');",
+          "#6 = PRODUCT_DEFINITION('design','',#4,#5);",
+          "#7 = PRODUCT_DEFINITION_SHAPE('','',#6);",
+          "#8 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#9)) GLOBAL_UNIT_ASSIGNED_CONTEXT((#10,#11,#12)) REPRESENTATION_CONTEXT('Context3D','3D') );",
+          "#9 = UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-6),#10,'distance_accuracy_value','');",
+          "#10 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );",
+          "#11 = ( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) );",
+          "#12 = ( NAMED_UNIT(*) SOLID_ANGLE_UNIT() SI_UNIT($,.STERADIAN.) );"
+        ];
+        const idBase = 100, loopBase = idBase + vc, boundBase = loopBase + fc, planeBase = boundBase + fc, faceBase = planeBase + fc;
+        for (let i = 0; i < vc; i++) {
+          out.push(`#${idBase + i} = CARTESIAN_POINT('',(${m.positions[i*3].toFixed(5)},${m.positions[i*3+1].toFixed(5)},${m.positions[i*3+2].toFixed(5)}));`);
+        }
+        const faces = [];
+        for (let i = 0; i < fc; i++) {
+          const a = idBase + m.indices[i*3], b = idBase + m.indices[i*3+1], c = idBase + m.indices[i*3+2];
+          out.push(`#${loopBase + i} = POLY_LOOP('',(#${a},#${b},#${c}));`);
+          out.push(`#${boundBase + i} = FACE_OUTER_BOUND('',#${loopBase + i},.T.);`);
+          out.push(`#${planeBase + i} = PLANE('',#${a});`);
+          out.push(`#${faceBase + i} = FACE_SURFACE('',(#${boundBase + i}),#${planeBase + i},.T.);`);
+          faces.push("#" + (faceBase + i));
+        }
+        const shellId = faceBase + fc;
+        out.push(`#${shellId} = CLOSED_SHELL('',(${faces.join(",")}));`);
+        out.push(`#${shellId + 1} = FACETED_BREP('veltrix_solid',#${shellId});`);
+        out.push(`#${shellId + 2} = ADVANCED_BREP_SHAPE_REPRESENTATION('veltrix_part',(#${shellId + 1}),#8);`);
+        out.push(`#${shellId + 3} = SHAPE_DEFINITION_REPRESENTATION(#7,#${shellId + 2});`);
+        out.push("ENDSEC;\nEND-ISO-10303-21;");
+        triggerDownload(new Blob([out.join("\n")], { type: "application/step" }), currentCompiled.partName + ".step");
+      }
+
+      function exportViewportPng() {
+        renderScene();
+        const cv = webglActive && renderer ? renderer.domElement : fallbackCanvas;
+        if (cv && cv.toBlob) {
+          cv.toBlob((blob) => {
+            if (blob) triggerDownload(blob, (currentCompiled ? currentCompiled.partName : "veltrix") + ".png");
+          }, "image/png");
+        }
       }
 
       // =========================================================================
@@ -3101,6 +3590,8 @@ ActiveStlContract = StlExactLen ${84 + 50 * s.fCount} ${s.fCount}`;
       document.getElementById("btnExportGlb").addEventListener("click", exportBinaryGlb);
       document.getElementById("btnExportStl").addEventListener("click", exportBinaryStl);
       document.getElementById("btnExportObj").addEventListener("click", exportWavefrontObj);
+      document.getElementById("btnExportStep").addEventListener("click", exportStepAp214);
+      document.getElementById("btnExportPng").addEventListener("click", exportViewportPng);
 
       window.addEventListener("DOMContentLoaded", () => {
         if (window.lucide) window.lucide.createIcons();

@@ -1,0 +1,689 @@
+#![dialect(Rust)]
+
+//! Formally Specified Tier-1 Exact 2-Manifold Mechanical CAD Primitives (`gear`, `thread`, `spring`).
+//!
+//! Each primitive constructs an exact boundary-free, non-manifold-free orientable triangle complex
+//! whose vertex, edge, face, and Euler-Poincare invariants match the closed-form dependent-type
+//! contracts in `specs/MechanicalPrimitives.antt`:
+//! - Unbored Involute Spur Gear (`bore == 0`): `V = 2N`, `E = 6N - 6`, `F = 4N - 4`, `3F = 2E`, `chi = 2` (`g = 0`).
+//! - Bored Involute Spur Gear (`bore > 0`):   `V = 2(N + M)`, `E = 6(N + M)`, `F = 4(N + M)`, `3F = 2E`, `chi = 0` (`g = 1`).
+//! - ISO Metric Helical Thread (`thread`):    `V = R*S + 2`, `E = 3*R*S`, `F = 2*R*S`, `3F = 2E`, `chi = 2` (`g = 0`).
+//! - Frenet-Serret Helical Coil Spring (`spring`): `V = R*S + 2`, `E = 3*R*S`, `F = 2*R*S`, `3F = 2E`, `chi = 2` (`g = 0`).
+
+use core::f64::consts::{PI, TAU};
+use crate::invariants::MeshInvariants;
+use crate::qef_dc::ExtractedMesh;
+use crate::sdf::{AnalyticTag, PbrMaterial};
+use crate::vec::{Vec2, Vec3, ZERO3};
+
+ghost {
+    from Rattle.veltrix_core.specs.MechanicalPrimitives use
+        IsVerifiedBoredGear,
+        IsVerifiedGearManifold,
+        IsVerifiedHelicalSpring,
+        IsVerifiedHelicalThread,
+        IsVerifiedSolidGear,
+        ValidGearParams,
+        ValidSpringParams,
+        ValidThreadParams
+};
+
+#[derive(Clone, Copy, Debug)]
+pub struct InvoluteGearSpec {
+    pub teeth: usize,
+    pub module_mm: f64,
+    pub height: f64,
+    pub bore_radius: f64,
+    pub pressure_angle_deg: f64,
+    pub bore_segs: usize,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct HelicalThreadSpec {
+    pub major_radius: f64,
+    pub pitch: f64,
+    pub height: f64,
+    pub leads: usize,
+    pub radial_segs: usize,
+    pub axial_slices: usize,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct HelicalSpringSpec {
+    pub coil_radius: f64,
+    pub wire_radius: f64,
+    pub pitch: f64,
+    pub turns: f64,
+    pub longitudinal_steps: usize,
+    pub wire_segs: usize,
+}
+
+impl InvoluteGearSpec {
+    pub fn validated(
+        teeth: usize,
+        module_mm: f64,
+        height: f64,
+        bore_radius: f64,
+        pressure_angle_deg: f64,
+    ) -> Result<InvoluteGearSpec, String> {
+        if teeth < 6 {
+            return Err("VELTRIX_GEAR_TEETH: involute spur gear requires teeth >= 6".to_string());
+        }
+        if !module_mm.is_finite() || module_mm <= 0.0 || !height.is_finite() || height <= 0.0 {
+            return Err("VELTRIX_GEAR_DIM: module and height must be finite and > 0".to_string());
+        }
+        let pa = pressure_angle_deg.clamp(12.0, 30.0);
+        let r_pitch = 0.5 * module_mm * (teeth as f64);
+        let r_root = (0.15 * module_mm).max(r_pitch - 1.25 * module_mm);
+        if !bore_radius.is_finite() || bore_radius < 0.0 || bore_radius >= r_root * 0.96 {
+            return Err(format!(
+                "VELTRIX_GEAR_BORE: bore_radius ({}) must lie in [0, 0.96 * r_root ({}) )",
+                bore_radius,
+                r_root * 0.96
+            ));
+        }
+        Ok(InvoluteGearSpec {
+            teeth,
+            module_mm,
+            height,
+            bore_radius,
+            pressure_angle_deg: pa,
+            bore_segs: 32,
+        })
+    }
+}
+
+impl HelicalThreadSpec {
+    pub fn validated(
+        major_radius: f64,
+        pitch: f64,
+        height: f64,
+        leads: usize,
+        radial_segs: usize,
+    ) -> Result<HelicalThreadSpec, String> {
+        if !major_radius.is_finite() || major_radius <= 0.0
+            || !pitch.is_finite() || pitch <= 0.0
+            || !height.is_finite() || height <= 0.0
+        {
+            return Err("VELTRIX_THREAD_DIM: major_radius, pitch, and height must be finite and > 0".to_string());
+        }
+        let slices = (((height / pitch) * 14.0).round() as usize).clamp(24, 360);
+        Ok(HelicalThreadSpec {
+            major_radius,
+            pitch,
+            height,
+            leads: leads.max(1),
+            radial_segs: radial_segs.max(12),
+            axial_slices: slices,
+        })
+    }
+}
+
+impl HelicalSpringSpec {
+    pub fn validated(
+        coil_radius: f64,
+        wire_radius: f64,
+        pitch: f64,
+        turns: f64,
+        segs_per_turn: usize,
+    ) -> Result<HelicalSpringSpec, String> {
+        if !coil_radius.is_finite() || !wire_radius.is_finite()
+            || !pitch.is_finite() || !turns.is_finite()
+            || wire_radius <= 0.0
+        {
+            return Err("VELTRIX_SPRING_DIM: spring dimensions must be finite and > 0".to_string());
+        }
+        if coil_radius <= wire_radius {
+            return Err("VELTRIX_SPRING_CURVATURE: coil_radius must exceed wire_radius to prevent inner Frenet folding".to_string());
+        }
+        if pitch <= 2.0 * wire_radius {
+            return Err("VELTRIX_SPRING_CLEARANCE: pitch must exceed 2 * wire_radius to prevent turn-to-turn self-intersection".to_string());
+        }
+        let t = turns.max(0.25);
+        let n_u = ((t * (segs_per_turn.max(12) as f64)).round() as usize).clamp(24, 800);
+        Ok(HelicalSpringSpec {
+            coil_radius,
+            wire_radius,
+            pitch,
+            turns: t,
+            longitudinal_steps: n_u,
+            wire_segs: 18,
+        })
+    }
+}
+
+/// Builds a strictly CCW simple 2D polygon of `8 * teeth` vertices tracing the exact involute
+/// tooth flanks, addendum tips, and dedendum root lands.
+pub fn build_involute_gear_outline(teeth: usize, module_mm: f64, pressure_angle_deg: f64) -> Vec<Vec2> {
+    let t_cnt = teeth.max(6);
+    let rp = 0.5 * module_mm * (t_cnt as f64);
+    let alpha = pressure_angle_deg.clamp(12.0, 30.0) * (PI / 180.0);
+    let rb = rp * alpha.cos();
+    let ra = rp + module_mm;
+    let rf = (0.15 * module_mm).max(rp - 1.25 * module_mm);
+    let inv_a = alpha.tan() - alpha;
+    let dth = TAU / (t_cnt as f64);
+
+    let r0 = rb.max(rf);
+    let rm = 0.5 * (r0 + ra);
+    let ph0 = (rb / r0).clamp(-1.0, 1.0).acos();
+    let phm = (rb / rm).clamp(-1.0, 1.0).acos();
+    let pha = (rb / ra).clamp(-1.0, 1.0).acos();
+
+    let psi0 = (PI / (2.0 * (t_cnt as f64)) + inv_a - (ph0.tan() - ph0)).clamp(0.08 * dth, 0.39 * dth);
+    let psim = (PI / (2.0 * (t_cnt as f64)) + inv_a - (phm.tan() - phm)).clamp(0.05 * dth, psi0 - 0.01 * dth);
+    let psia = (PI / (2.0 * (t_cnt as f64)) + inv_a - (pha.tan() - pha)).clamp(0.03 * dth, psim - 0.01 * dth);
+    let psir = (0.45 * dth).min(psi0 + 0.035 * dth);
+
+    let mut pts = Vec::with_capacity(t_cnt * 8);
+    let mut i = 0;
+    while i < t_cnt {
+        let tc = (i as f64) * dth;
+        let angs = [
+            tc - 0.5 * dth,
+            tc - psir,
+            tc - psi0,
+            tc - psim,
+            tc - psia,
+            tc + psia,
+            tc + psim,
+            tc + psi0,
+        ];
+        let rads = [rf, rf, r0, rm, ra, ra, rm, r0];
+        let mut k = 0;
+        while k < 8 {
+            let (s, c) = angs[k].sin_cos();
+            pts.push(Vec2::new(rads[k] * c, rads[k] * s));
+            k += 1;
+        }
+        i += 1;
+    }
+    pts
+}
+
+fn pt_in_tri_2d(p: Vec2, a: Vec2, b: Vec2, c: Vec2) -> bool {
+    let c1 = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    let c2 = (c.x - b.x) * (p.y - b.y) - (c.y - b.y) * (p.x - b.x);
+    let c3 = (a.x - c.x) * (p.y - c.y) - (a.y - c.y) * (p.x - c.x);
+    c1 >= -1.0e-11 && c2 >= -1.0e-11 && c3 >= -1.0e-11
+}
+
+/// Ear-clipping triangulation of a CCW simple (or single-hole bridged) 2D polygon of length `n`,
+/// emitting `n - 2` local index triplets (with zero-area collinear bridge triplets skipped automatically
+/// when `vid_map` collapses shared bridge vertices).
+fn earclip_local_triplets(poly: &[Vec2]) -> Vec<[usize; 3]> {
+    let n = poly.len();
+    let mut out = Vec::new();
+    if n < 3 {
+        return out;
+    }
+    let mut idx: Vec<usize> = Vec::with_capacity(n);
+    let mut i = 0;
+    while i < n {
+        idx.push(i);
+        i += 1;
+    }
+    let mut cursor = 0_usize;
+    let mut guard = n * n * 2 + 64;
+    while idx.len() > 2 && guard > 0 {
+        guard -= 1;
+        let rem = idx.len();
+        let mut ear_found = false;
+        let mut pass = 0;
+        while pass < 2 && !ear_found {
+            let eps_convex = if pass == 0 { 1.0e-11 } else { -1.0e-9 };
+            let mut step = 0;
+            while step < rem {
+                let ic = (cursor + step) % rem;
+                let ip = (ic + rem - 1) % rem;
+                let inext = (ic + 1) % rem;
+                let a = poly[idx[ip]];
+                let b = poly[idx[ic]];
+                let c = poly[idx[inext]];
+                let cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+                if cross > eps_convex {
+                    let mut has_inside = false;
+                    let mut j = 0;
+                    while j < rem {
+                        if j != ip && j != ic && j != inext {
+                            let p = poly[idx[j]];
+                            let dup_a = (p.x - a.x).abs() < 1.0e-11 && (p.y - a.y).abs() < 1.0e-11;
+                            let dup_b = (p.x - b.x).abs() < 1.0e-11 && (p.y - b.y).abs() < 1.0e-11;
+                            let dup_c = (p.x - c.x).abs() < 1.0e-11 && (p.y - c.y).abs() < 1.0e-11;
+                            if !dup_a && !dup_b && !dup_c && pt_in_tri_2d(p, a, b, c) {
+                                has_inside = true;
+                                break;
+                            }
+                        }
+                        j += 1;
+                    }
+                    if !has_inside {
+                        out.push([idx[ip], idx[ic], idx[inext]]);
+                        let _ = idx.remove(ic);
+                        cursor = if !idx.is_empty() {
+                            (if ic > 0 { ic - 1 } else { 0 }) % idx.len()
+                        } else {
+                            0
+                        };
+                        ear_found = true;
+                        break;
+                    }
+                }
+                step += 1;
+            }
+            pass += 1;
+        }
+        if !ear_found {
+            out.push([idx[0], idx[1], idx[2]]);
+            let _ = idx.remove(1);
+            cursor = 0;
+        }
+    }
+    out
+}
+
+fn recompute_vertex_normals(positions: &[Vec3], triangles: &[[u32; 3]]) -> Vec<Vec3> {
+    let mut nrms = vec![ZERO3; positions.len()];
+    let mut i = 0;
+    while i < triangles.len() {
+        let t = triangles[i];
+        let a = t[0] as usize;
+        let b = t[1] as usize;
+        let c = t[2] as usize;
+        let fnrm = (positions[b] - positions[a]).cross(positions[c] - positions[a]);
+        nrms[a] = nrms[a] + fnrm;
+        nrms[b] = nrms[b] + fnrm;
+        nrms[c] = nrms[c] + fnrm;
+        i += 1;
+    }
+    let mut v = 0;
+    while v < nrms.len() {
+        nrms[v] = nrms[v].normalized_or(Vec3::xyz(0.0, 0.0, 1.0));
+        v += 1;
+    }
+    nrms
+}
+
+/// Extracts a formally verified 2-manifold Involute Spur Gear (`chi == 2` if solid, `chi == 0` if bored).
+pub fn extract_gear_manifold(spec: InvoluteGearSpec, mat: PbrMaterial) -> (ExtractedMesh, MeshInvariants)
+    requires { ValidGearParams spec }
+    ensures { IsVerifiedGearManifold spec result.1 }
+{
+    let outer = build_involute_gear_outline(spec.teeth, spec.module_mm, spec.pressure_angle_deg);
+    let n_outer = outer.len();
+    let z0 = -0.5 * spec.height;
+    let z1 = 0.5 * spec.height;
+    let rgba = [mat.rgba[0] as f32, mat.rgba[1] as f32, mat.rgba[2] as f32, mat.rgba[3] as f32];
+
+    let mut positions: Vec<Vec3> = Vec::new();
+    let mut colors_rgba: Vec<[f32; 4]> = Vec::new();
+    let mut analytic_tags: Vec<AnalyticTag> = Vec::new();
+    let mut triangles: Vec<[u32; 3]> = Vec::new();
+
+    let mut out_bot: Vec<u32> = Vec::with_capacity(n_outer);
+    let mut out_top: Vec<u32> = Vec::with_capacity(n_outer);
+    let mut i = 0;
+    while i < n_outer {
+        let p = outer[i];
+        let id_b = positions.len() as u32;
+        positions.push(Vec3::xyz(p.x, p.y, z0));
+        colors_rgba.push(rgba);
+        analytic_tags.push(AnalyticTag::FreeformImplicit);
+        out_bot.push(id_b);
+
+        let id_t = positions.len() as u32;
+        positions.push(Vec3::xyz(p.x, p.y, z1));
+        colors_rgba.push(rgba);
+        analytic_tags.push(AnalyticTag::FreeformImplicit);
+        out_top.push(id_t);
+        i += 1;
+    }
+
+    i = 0;
+    while i < n_outer {
+        let j = (i + 1) % n_outer;
+        triangles.push([out_bot[i], out_bot[j], out_top[j]]);
+        triangles.push([out_bot[i], out_top[j], out_top[i]]);
+        i += 1;
+    }
+
+    if spec.bore_radius <= 0.0 {
+        let cap_tris = earclip_local_triplets(&outer);
+        let mut ti = 0;
+        while ti < cap_tris.len() {
+            let tr = cap_tris[ti];
+            triangles.push([out_top[tr[0]], out_top[tr[1]], out_top[tr[2]]]);
+            triangles.push([out_bot[tr[0]], out_bot[tr[2]], out_bot[tr[1]]]);
+            ti += 1;
+        }
+    } else {
+        let m_bore = spec.bore_segs.max(8);
+        let mut hole_pts: Vec<Vec2> = Vec::with_capacity(m_bore);
+        let mut h_bot: Vec<u32> = Vec::with_capacity(m_bore);
+        let mut h_top: Vec<u32> = Vec::with_capacity(m_bore);
+        let mut k = 0;
+        while k < m_bore {
+            // Clockwise inner bore loop (`-TAU * k / m_bore`) so annular interior lies on left of boundary
+            let th = -(TAU * (k as f64)) / (m_bore as f64);
+            let (s, c) = th.sin_cos();
+            let hp = Vec2::new(spec.bore_radius * c, spec.bore_radius * s);
+            hole_pts.push(hp);
+
+            let id_b = positions.len() as u32;
+            positions.push(Vec3::xyz(hp.x, hp.y, z0));
+            colors_rgba.push(rgba);
+            analytic_tags.push(AnalyticTag::Cylinder {
+                origin: ZERO3,
+                axis: Vec3::xyz(0.0, 0.0, 1.0),
+                radius: spec.bore_radius,
+            });
+            h_bot.push(id_b);
+
+            let id_t = positions.len() as u32;
+            positions.push(Vec3::xyz(hp.x, hp.y, z1));
+            colors_rgba.push(rgba);
+            analytic_tags.push(AnalyticTag::Cylinder {
+                origin: ZERO3,
+                axis: Vec3::xyz(0.0, 0.0, 1.0),
+                radius: spec.bore_radius,
+            });
+            h_top.push(id_t);
+            k += 1;
+        }
+
+        // Inner bore cylindrical wall (`h_bot` & `h_top` are CW -> quad winding faces inward toward Z axis)
+        k = 0;
+        while k < m_bore {
+            let kn = (k + 1) % m_bore;
+            triangles.push([h_bot[k], h_bot[kn], h_top[kn]]);
+            triangles.push([h_bot[k], h_top[kn], h_top[k]]);
+            k += 1;
+        }
+
+        // Visible horizontal ray bridge from hole's +X vertex `hole_pts[0] = (bore_radius, 0)` to nearest outer vertex
+        let m_pt = hole_pts[0];
+        let mut bridge_idx = 0_usize;
+        let mut best_dist = 1.0e30_f64;
+        i = 0;
+        while i < n_outer {
+            let op = outer[i];
+            if op.x >= m_pt.x {
+                let d = (op.x - m_pt.x).hypot(op.y - m_pt.y);
+                if d < best_dist {
+                    best_dist = d;
+                    bridge_idx = i;
+                }
+            }
+            i += 1;
+        }
+
+        let mut merged_poly: Vec<Vec2> = Vec::with_capacity(n_outer + m_bore + 2);
+        let mut merged_vt: Vec<u32> = Vec::with_capacity(n_outer + m_bore + 2);
+        let mut merged_vb: Vec<u32> = Vec::with_capacity(n_outer + m_bore + 2);
+
+        i = 0;
+        while i <= bridge_idx {
+            merged_poly.push(outer[i]);
+            merged_vt.push(out_top[i]);
+            merged_vb.push(out_bot[i]);
+            i += 1;
+        }
+        k = 0;
+        while k <= m_bore {
+            let hk = k % m_bore;
+            merged_poly.push(hole_pts[hk]);
+            merged_vt.push(h_top[hk]);
+            merged_vb.push(h_bot[hk]);
+            k += 1;
+        }
+        i = bridge_idx;
+        while i < n_outer {
+            merged_poly.push(outer[i]);
+            merged_vt.push(out_top[i]);
+            merged_vb.push(out_bot[i]);
+            i += 1;
+        }
+
+        let cap_tris = earclip_local_triplets(&merged_poly);
+        let mut ti = 0;
+        while ti < cap_tris.len() {
+            let tr = cap_tris[ti];
+            let ta = merged_vt[tr[0]];
+            let tb = merged_vt[tr[1]];
+            let tc = merged_vt[tr[2]];
+            if ta != tb && tb != tc && tc != ta {
+                triangles.push([ta, tb, tc]);
+                triangles.push([merged_vb[tr[0]], merged_vb[tr[2]], merged_vb[tr[1]]]);
+            }
+            ti += 1;
+        }
+    }
+
+    let normals = recompute_vertex_normals(&positions, &triangles);
+    let mesh = ExtractedMesh {
+        positions,
+        normals,
+        colors_rgba,
+        metallic_roughness: [mat.metallic as f32, mat.roughness as f32],
+        analytic_tags,
+        triangles,
+    };
+    let inv = MeshInvariants::compute(&mesh);
+    (mesh, inv)
+}
+
+/// Specialized solid-gear entry point binding `IsVerifiedSolidGear` (`chi == 2`, `3F == 2E`).
+pub fn extract_solid_gear_manifold(spec: InvoluteGearSpec, mat: PbrMaterial) -> (ExtractedMesh, MeshInvariants)
+    requires { ValidGearParams spec × (spec.bore_radius ≡ 0.0) }
+    ensures { IsVerifiedSolidGear spec result.1 }
+{
+    extract_gear_manifold(spec, mat)
+}
+
+/// Specialized bored-gear entry point binding `IsVerifiedBoredGear` (`chi == 0`, `genus == 1`, `3F == 2E`).
+pub fn extract_bored_gear_manifold(spec: InvoluteGearSpec, mat: PbrMaterial) -> (ExtractedMesh, MeshInvariants)
+    requires { ValidGearParams spec × (0.0 < spec.bore_radius) × (8 ≤ spec.bore_segs) }
+    ensures { IsVerifiedBoredGear spec result.1 }
+{
+    extract_gear_manifold(spec, mat)
+}
+
+/// Extracts a formally verified 2-manifold ISO Metric Helical Thread (`chi == 2`, `3F == 2E`).
+pub fn extract_thread_manifold(spec: HelicalThreadSpec, mat: PbrMaterial) -> (ExtractedMesh, MeshInvariants)
+    requires { ValidThreadParams spec }
+    ensures { IsVerifiedHelicalThread spec result.1 }
+{
+    let nz = spec.axial_slices;
+    let segs = spec.radial_segs;
+    let r_maj = spec.major_radius;
+    let pitch = spec.pitch;
+    let h = spec.height;
+    let d_raw = 0.54126588 * pitch;
+    let r_min = (0.22 * r_maj).max(r_maj - d_raw);
+    let d_th = r_maj - r_min;
+    let z0 = -0.5 * h;
+    let z1 = 0.5 * h;
+    let rgba = [mat.rgba[0] as f32, mat.rgba[1] as f32, mat.rgba[2] as f32, mat.rgba[3] as f32];
+
+    let v_total = (nz + 1) * segs + 2;
+    let f_total = 2 * (nz + 1) * segs;
+    let mut positions: Vec<Vec3> = Vec::with_capacity(v_total);
+    let mut colors_rgba: Vec<[f32; 4]> = Vec::with_capacity(v_total);
+    let mut analytic_tags: Vec<AnalyticTag> = Vec::with_capacity(v_total);
+    let mut triangles: Vec<[u32; 3]> = Vec::with_capacity(f_total);
+
+    let bot_pole = positions.len() as u32;
+    positions.push(Vec3::xyz(0.0, 0.0, z0));
+    colors_rgba.push(rgba);
+    analytic_tags.push(AnalyticTag::Plane { normal: Vec3::xyz(0.0, 0.0, -1.0), offset: -z0 });
+
+    let mut rings: Vec<u32> = Vec::with_capacity((nz + 1) * segs);
+    let mut iz = 0;
+    while iz <= nz {
+        let fz = (iz as f64) / (nz as f64);
+        let z = z0 + fz * h;
+        let taper = ((0.5 * h - z.abs()) / (0.75 * pitch)).clamp(0.0, 1.0);
+        let mut s = 0;
+        while s < segs {
+            let th = (TAU * (s as f64)) / (segs as f64);
+            let raw_ph = ((spec.leads * s) as f64) / (segs as f64) - (z - z0) / pitch;
+            let ph = raw_ph - raw_ph.floor();
+            let tri = 1.0 - (2.0 * ph - 1.0).abs();
+            let prof = (1.45 * tri - 0.225).clamp(0.0, 1.0);
+            let rad = r_min + d_th * prof * taper;
+            let (sn, cs) = th.sin_cos();
+            let vid = positions.len() as u32;
+            positions.push(Vec3::xyz(rad * cs, rad * sn, z));
+            colors_rgba.push(rgba);
+            analytic_tags.push(AnalyticTag::FreeformImplicit);
+            rings.push(vid);
+            s += 1;
+        }
+        iz += 1;
+    }
+
+    let top_pole = positions.len() as u32;
+    positions.push(Vec3::xyz(0.0, 0.0, z1));
+    colors_rgba.push(rgba);
+    analytic_tags.push(AnalyticTag::Plane { normal: Vec3::xyz(0.0, 0.0, 1.0), offset: z1 });
+
+    let mut s = 0;
+    while s < segs {
+        let sn = (s + 1) % segs;
+        triangles.push([bot_pole, rings[sn], rings[s]]);
+        triangles.push([top_pole, rings[nz * segs + s], rings[nz * segs + sn]]);
+        s += 1;
+    }
+
+    iz = 0;
+    while iz < nz {
+        s = 0;
+        while s < segs {
+            let sn = (s + 1) % segs;
+            let a = rings[iz * segs + s];
+            let b = rings[iz * segs + sn];
+            let c = rings[(iz + 1) * segs + sn];
+            let d = rings[(iz + 1) * segs + s];
+            triangles.push([a, b, c]);
+            triangles.push([a, c, d]);
+            s += 1;
+        }
+        iz += 1;
+    }
+
+    let normals = recompute_vertex_normals(&positions, &triangles);
+    let mesh = ExtractedMesh {
+        positions,
+        normals,
+        colors_rgba,
+        metallic_roughness: [mat.metallic as f32, mat.roughness as f32],
+        analytic_tags,
+        triangles,
+    };
+    let inv = MeshInvariants::compute(&mesh);
+    (mesh, inv)
+}
+
+/// Extracts a formally verified 2-manifold Helical Coil Spring (`chi == 2`, `3F == 2E`)
+/// using an analytical singularity-free Frenet-Serret normal/binormal frame along the helix.
+pub fn extract_spring_manifold(spec: HelicalSpringSpec, mat: PbrMaterial) -> (ExtractedMesh, MeshInvariants)
+    requires { ValidSpringParams spec }
+    ensures { IsVerifiedHelicalSpring spec result.1 }
+{
+    let n_u = spec.longitudinal_steps;
+    let n_v = spec.wire_segs;
+    let r_coil = spec.coil_radius;
+    let r_wire = spec.wire_radius;
+    let c_slope = spec.pitch / TAU;
+    let inv_len = 1.0 / r_coil.hypot(c_slope);
+    let u0 = -PI * spec.turns;
+    let u1 = PI * spec.turns;
+    let rgba = [mat.rgba[0] as f32, mat.rgba[1] as f32, mat.rgba[2] as f32, mat.rgba[3] as f32];
+
+    let v_total = (n_u + 1) * n_v + 2;
+    let f_total = 2 * (n_u + 1) * n_v;
+    let mut positions: Vec<Vec3> = Vec::with_capacity(v_total);
+    let mut colors_rgba: Vec<[f32; 4]> = Vec::with_capacity(v_total);
+    let mut analytic_tags: Vec<AnalyticTag> = Vec::with_capacity(v_total);
+    let mut triangles: Vec<[u32; 3]> = Vec::with_capacity(f_total);
+
+    let mut rings: Vec<u32> = Vec::with_capacity((n_u + 1) * n_v);
+    let mut start_center = ZERO3;
+    let mut end_center = ZERO3;
+
+    let mut iu = 0;
+    while iu <= n_u {
+        let u = u0 + (u1 - u0) * ((iu as f64) / (n_u as f64));
+        let (su, cu) = u.sin_cos();
+        let center = Vec3::xyz(r_coil * cu, r_coil * su, c_slope * u);
+        if iu == 0 {
+            start_center = center;
+        }
+        if iu == n_u {
+            end_center = center;
+        }
+        let tangent = Vec3::xyz(-r_coil * su * inv_len, r_coil * cu * inv_len, c_slope * inv_len);
+        let normal = Vec3::xyz(-cu, -su, 0.0);
+        let binormal = tangent.cross(normal);
+
+        let mut iv = 0;
+        while iv < n_v {
+            let phi = (TAU * (iv as f64)) / (n_v as f64);
+            let (sp, cp) = phi.sin_cos();
+            let off = normal * cp + binormal * sp;
+            let vid = positions.len() as u32;
+            positions.push(center + off * r_wire);
+            colors_rgba.push(rgba);
+            analytic_tags.push(AnalyticTag::FreeformImplicit);
+            rings.push(vid);
+            iv += 1;
+        }
+        iu += 1;
+    }
+
+    let p_start = positions.len() as u32;
+    positions.push(start_center);
+    colors_rgba.push(rgba);
+    analytic_tags.push(AnalyticTag::FreeformImplicit);
+
+    let p_end = positions.len() as u32;
+    positions.push(end_center);
+    colors_rgba.push(rgba);
+    analytic_tags.push(AnalyticTag::FreeformImplicit);
+
+    let mut iv = 0;
+    while iv < n_v {
+        let ivn = (iv + 1) % n_v;
+        triangles.push([p_start, rings[ivn], rings[iv]]);
+        triangles.push([p_end, rings[n_u * n_v + iv], rings[n_u * n_v + ivn]]);
+        iv += 1;
+    }
+
+    iu = 0;
+    while iu < n_u {
+        iv = 0;
+        while iv < n_v {
+            let ivn = (iv + 1) % n_v;
+            let a = rings[iu * n_v + iv];
+            let b = rings[iu * n_v + ivn];
+            let c = rings[(iu + 1) * n_v + ivn];
+            let d = rings[(iu + 1) * n_v + iv];
+            triangles.push([a, b, c]);
+            triangles.push([a, c, d]);
+            iv += 1;
+        }
+        iu += 1;
+    }
+
+    let normals = recompute_vertex_normals(&positions, &triangles);
+    let mesh = ExtractedMesh {
+        positions,
+        normals,
+        colors_rgba,
+        metallic_roughness: [mat.metallic as f32, mat.roughness as f32],
+        analytic_tags,
+        triangles,
+    };
+    let inv = MeshInvariants::compute(&mesh);
+    (mesh, inv)
+}

@@ -1,0 +1,263 @@
+{
+  "platform": "Darwin-arm64",
+  "track_a": [
+    {
+      "id": "arched_bridge",
+      "whole_ms": 4.014,
+      "kernel_ms": 2.46,
+      "peak_rss_mb": 3.75,
+      "iou": 0.9929,
+      "passed": true
+    },
+    {
+      "id": "beveled_enclosure",
+      "whole_ms": 2.061,
+      "kernel_ms": 0.34,
+      "peak_rss_mb": 2.25,
+      "iou": 1.0,
+      "passed": true
+    },
+    {
+      "id": "chess_pawn",
+      "whole_ms": 2.137,
+      "kernel_ms": 0.41,
+      "peak_rss_mb": 2.281,
+      "iou": 0.9879,
+      "passed": true
+    },
+    {
+      "id": "flange_plate",
+      "whole_ms": 1.894,
+      "kernel_ms": 0.33,
+      "peak_rss_mb": 2.312,
+      "iou": 1.0,
+      "passed": true
+    },
+    {
+      "id": "hex_nut",
+      "whole_ms": 1.815,
+      "kernel_ms": 0.28,
+      "peak_rss_mb": 2.266,
+      "iou": 1.0,
+      "passed": true
+    },
+    {
+      "id": "l_bracket",
+      "whole_ms": 4.504,
+      "kernel_ms": 2.18,
+      "peak_rss_mb": 4.344,
+      "iou": 1.0,
+      "passed": true
+    },
+    {
+      "id": "pedestal_bowl",
+      "whole_ms": 2.255,
+      "kernel_ms": 0.43,
+      "peak_rss_mb": 2.281,
+      "iou": 1.0,
+      "passed": true
+    },
+    {
+      "id": "pipe_tee",
+      "whole_ms": 5.024,
+      "kernel_ms": 3.32,
+      "peak_rss_mb": 4.266,
+      "iou": 1.0,
+      "passed": true
+    },
+    {
+      "id": "slotted_block",
+      "whole_ms": 4.092,
+      "kernel_ms": 2.34,
+      "peak_rss_mb": 4.375,
+      "iou": 1.0,
+      "passed": true
+    },
+    {
+      "id": "stepped_shaft",
+      "whole_ms": 1.92,
+      "kernel_ms": 0.35,
+      "peak_rss_mb": 2.25,
+      "iou": 1.0,
+      "passed": true
+    },
+    {
+      "id": "subdiv_mug",
+      "whole_ms": 6.985,
+      "kernel_ms": 5.19,
+      "peak_rss_mb": 6.125,
+      "iou": 0.978,
+      "passed": true
+    },
+    {
+      "id": "table_frame",
+      "whole_ms": 2.897,
+      "kernel_ms": 1.32,
+      "peak_rss_mb": 3.594,
+      "iou": 1.0,
+      "passed": true
+    }
+  ],
+  "track_b": [
+    {
+      "id": "bracket_agent",
+      "whole_ms": 7.094,
+      "kernel_ms": 5.37,
+      "peak_rss_mb": 5.656,
+      "faces": 5592,
+      "watertight": true
+    },
+    {
+      "id": "chain40_holes",
+      "whole_ms": 2.399,
+      "kernel_ms": 0.81,
+      "peak_rss_mb": 3.281,
+      "faces": 2728,
+      "watertight": true
+    },
+    {
+      "id": "flange72_batch",
+      "whole_ms": 3.247,
+      "kernel_ms": 1.64,
+      "peak_rss_mb": 3.609,
+      "faces": 5344,
+      "watertight": true
+    },
+    {
+      "id": "mill_slots_bores",
+      "whole_ms": 11.26,
+      "kernel_ms": 9.5,
+      "peak_rss_mb": 8.359,
+      "faces": 12846,
+      "watertight": true
+    },
+    {
+      "id": "plate100_batch",
+      "whole_ms": 4.341,
+      "kernel_ms": 2.59,
+      "peak_rss_mb": 4.094,
+      "faces": 6796,
+      "watertight": true
+    },
+    {
+      "id": "plate20_batch",
+      "whole_ms": 2.21,
+      "kernel_ms": 0.69,
+      "peak_rss_mb": 2.906,
+      "faces": 2652,
+      "watertight": true
+    },
+    {
+      "id": "seq24_bosses_union",
+      "whole_ms": 8.958,
+      "kernel_ms": 7.43,
+      "peak_rss_mb": 5.562,
+      "faces": 8032,
+      "watertight": true
+    },
+    {
+      "id": "seq30_holes",
+      "whole_ms": 2.637,
+      "kernel_ms": 1.09,
+      "peak_rss_mb": 3.5,
+      "faces": 3968,
+      "watertight": true
+    }
+  ],
+  "track_c": [
+    {
+      "id": "issue778_smooth_sadd",
+      "whole_ms": 3.651,
+      "kernel_ms": 2.06,
+      "peak_rss_mb": 3.766,
+      "watertight": true
+    },
+    {
+      "id": "issue782_nested_for",
+      "whole_ms": 1.926,
+      "kernel_ms": 0.41,
+      "peak_rss_mb": 2.484,
+      "watertight": true
+    },
+    {
+      "id": "issue799_coplanar_inset",
+      "whole_ms": 1.732,
+      "kernel_ms": 0.26,
+      "peak_rss_mb": 2.25,
+      "watertight": true
+    },
+    {
+      "id": "issue802_tangent_1",
+      "whole_ms": 8.474,
+      "kernel_ms": 6.88,
+      "peak_rss_mb": 6.516,
+      "watertight": true
+    },
+    {
+      "id": "issue802_tangent_2",
+      "whole_ms": 4.595,
+      "kernel_ms": 2.92,
+      "peak_rss_mb": 3.75,
+      "watertight": true
+    },
+    {
+      "id": "nextgen_gyroid_tpms",
+      "whole_ms": 27.687,
+      "kernel_ms": 25.61,
+      "peak_rss_mb": 20.734,
+      "watertight": true
+    }
+  ],
+  "gates_25": {
+    "G01_glb_vec4_rgba_blend": true,
+    "G02_scene_glb_lights_cameras_helpers": true,
+    "G03_rgb255_range_diagnostic": true,
+    "G04_binary_stl_and_native_inspect": true,
+    "G05_obj_yup_transform": true,
+    "G06_step_ap214_closed_shell": true,
+    "G07_3mf_opc_zip_package": true,
+    "G08_svg_4quadrant_blueprint": true,
+    "G09_fast_4view_studio_png": true,
+    "G10_multicore_bvh_pathtracer_agx_denoise": true,
+    "G11_animated_looping_gif89a": true,
+    "G12_y4m_video_stream": true,
+    "G13_four_tpms_metamaterials": true,
+    "G14_extrude_tube_and_loop_subdiv": true,
+    "G15_chamfer_booleans_and_deformers": true,
+    "G16_agent_spec_and_components_inertia_dfm": true,
+    "G17_mcp_compact_schema_and_tx_rollback": true,
+    "G18_binary_under_255kb": true,
+    "G19_involute_spur_gear_cad": true,
+    "G20_iso_metric_thread_and_nut": true,
+    "G21_helical_coil_spring_cad": true,
+    "G22_hdri_triplanar_texture_sheen_dof_lens": true,
+    "G23_zero_spawn_batch_sub_ms_geomean": true,
+    "G24_peak_rss_ultra_low_footprint": true,
+    "G25_antt_mechanical_euler_proof_parity": true
+  },
+  "summary": {
+    "platform": "Darwin-arm64",
+    "cold_start_min_ms": 1.686,
+    "cold_start_median_ms": 2.345,
+    "cold_start_rss_mb": 1.625,
+    "peak_rss_geomean_mb": 3.141,
+    "engine_working_rss_geomean_mb": 1.516,
+    "track_a_pass": "12/12",
+    "track_a_mean_iou": 0.9966,
+    "track_a_total_whole_ms": 39.6,
+    "track_a_total_kernel_ms": 18.95,
+    "track_a_geomean_whole_ms": 2.981,
+    "track_a_geomean_kernel_ms": 0.952,
+    "track_a_batch_wall_total_ms": 22.89,
+    "track_a_batch_per_part_ms": 1.908,
+    "track_a_batch_geomean_kernel_ms": 0.788,
+    "track_b_pass": "8/8",
+    "track_b_total_whole_ms": 42.15,
+    "track_b_total_kernel_ms": 29.12,
+    "track_c_pass": "6/6",
+    "gates_25_pass": "25/25",
+    "binary_bytes": 218952,
+    "mcp_binary_bytes": 185528,
+    "mcp_schema_chars": 901
+  }
+}

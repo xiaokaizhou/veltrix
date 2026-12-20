@@ -1,0 +1,10 @@
+# Veltrix 0.0.1 Formal Mechanical Drive Assembly Benchmark
+# Exercises all 3 formally specified mechanical primitives (`gear`, `thread`, `spring`)
+# plus Tier-2 internal nut thread cutting (`hex | cut(thread)`).
+units("mm")
+
+pinion_solid = gear(20, 1.2, 6.0, bore=0.0, at=(-34, 0, 0)) | mat("brass")
+spur_bored   = gear(24, 1.5, 8.0, bore=5.0, at=(0, 0, 0)) | mat("gold")
+iso_bolt     = thread(4.0, 1.25, 14.0, at=(0, 0, 11.0)) | mat("titanium")
+tapped_nut   = hex(7.5, 6.0, at=(34, 0, 0)) | cut(thread(4.1, 1.25, 8.0, at=(34, 0, 0))) | mat("steel")
+coil_spring  = spring(10.0, 1.6, 4.5, 5.0, at=(0, 36, 0)) | mat("chrome")

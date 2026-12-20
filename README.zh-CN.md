@@ -5,7 +5,7 @@
 <h1 align="center">Veltrix</h1>
 
 <p align="center">
-  轻量级混合双通道 3D 参数化建模引擎：自带形式化流形门禁、零依赖 C11 CLI / MCP Server 与单文件 WebGL 工作台。
+  214 KB 零依赖混合双通道 3D 参数化 CAD、精密机械传动、TPMS 超材料与多核 SAH-BVH 路径追踪引擎，专为 AI Agent 与硬件工程师打造。
 </p>
 
 <p align="center">
@@ -14,48 +14,90 @@
 
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
-  <a href="#releases-与-packages">Releases 与 Packages</a> ·
-  <a href="#核心架构">核心架构</a> ·
+  <a href="#写实路径追踪与参数化动画">写实光追与动画</a> ·
+  <a href="#四引擎全方位对比-veltrix-vs-bob-vs-sculta-vs-blender">四引擎对比</a> ·
   <a href="#基准实测">基准实测</a> ·
   <a href="studio/veltrix_studio.html">Web 工作台</a>
 </p>
 
-Veltrix（`v0.0.1`）结合 **Tier-1 精确解析 / 2.5D 多孔挤出** 与 **Tier-2 稀疏分块 Hermite SVD-QEF 对偶轮廓**，配套 **Rattle (`.rt`) + AnTT (`.antt`)** 形式化规约。
+Veltrix（`v0.0.1`）在单个 **`213.8 KB`** 零依赖 C11 二进制内融合了 **Tier-1 精确解析 / 2.5D 多孔与渐开线齿轮挤出（支持 Z 轴旋转与平移全解析保持）**、**精确螺旋螺纹与螺旋弹簧**、**Tier-2 多核纯稀疏亚体素 Hermite SVD-QEF 对偶轮廓**、**4 类解析 TPMS 超材料晶格**、**9 种工业 CAD / 增材制造 / 视频动画导出格式（含 9..12 位 LZW 字典压缩循环 GIF89a）**，以及 **多核 SAH-BVH 蒙特卡洛路径追踪 + `.hdr` HDRI 环境光 + 无 UV 三平面贴图 + Charlie 丝绒微表面 + 薄透镜景深 + À-Trous SVGF 降噪 + AgX/ACES 色调映射渲染器**，配套 **Rattle (`.rt`) + AnTT (`.antt`)** 形式化规约。
 
 - **许可证**: `Apache-2.0`
-- **极小体积**: 原生 CLI `100 KB`（Apple Silicon macOS）/ `134.5 KB`（Linux `x86_64` AVX2），峰值 RSS `4.62 MB`。
-- **水密保证**: 26/26 同题评测通过 `boundary == 0`、`non_manifold == 0` 严格二流形门禁。
-- **AI/Agent 友好**: 内置 `veltrix-mcp`（Schema `~210 tokens`）与 GBNF 约束解码语法。
-- **零后端部署**: 直接用浏览器打开 `studio/veltrix_studio.html` 即可实时建模、检查并导出。
+- **极致轻量**: Apple Silicon macOS 原生二进制仅 **`213.8 KB`**（MCP Server `181.2 KB`；Linux `x86_64` AVX2 strip 后 `246.7 KB`）——体积比 `Bndrwe/bob`（`1.03 MB`）小 **4.8×**，比 `Sculta`（`4.06 MB`）小 **19.0×**，比 `Blender` 小 **2,900× 以上**。
+- **独占精密机械与超材料原语**: 原生内置渐开线直齿轮 `gear(teeth, module, h, bore=..., pa=20)`、ISO 公制螺旋外螺纹/内螺纹 `thread(r, pitch, h, leads=1)`、螺旋弹簧 `spring(R, r, pitch, turns)`、4 类 TPMS 极小曲面晶格（`gyroid`/`schwarz_p`/`diamond`/`lidinoid`）以及 C¹ 平滑融合与 45° CNC 倒角布尔（`sadd`/`scut`/`sintersect`/`chamfer_add`/`chamfer_cut`）。
+- **严格二流形与物理/DFM 审计**: `26/26` 建模评测题与 `25/25` 全功能及形式化证明门禁 100% 通过 `boundary_edges == 0`、`non_manifold_edges == 0`，实时输出连通壳体数 `components`、亏格 `genus`、精确体积、质心、`3×3` 转动惯量张量对角元 `inertia` 与 3D 打印 `dfm_grade` 评级及自修复提示。
+- **AI/Agent 原生闭环**: 内置 `veltrix spec` 单屏语法规范、`veltrix eval --json` 结构化自愈反馈、零进程开销 `veltrix batch` 批量编译器（内核 `0.788 ms/件`、含磁盘写出 `1.908 ms/件`）、`skills/veltrix/SKILL.md` 及 `veltrix-mcp`（Schema 仅 `~225 tokens`，支持 O(1) `tx` 快照回滚）。
+- **零后端在线 WebGL 工作台**: 浏览器直接打开 `studio/veltrix_studio.html`（或通过 GitHub Pages 在线访问），支持实时编辑 `.vlx` / `.sculta` / `.pipe` 脚本、Z 剖切面、DFM 悬垂热力图及一键导出 `.glb` / `.stl` / `.obj` / `.step` / `.png`。
+
+<p align="center">
+  <img src=".github/pt-showcase.png" alt="由 214 KB Veltrix 内置多核 SAH-BVH 路径追踪器原生直出（渐开线黄金齿轮 + 钛合金螺旋螺纹轴 + 折射光学玻璃 + Charlie 丝绒球 + 清漆胡桃木）" width="100%" />
+</p>
 
 ## 快速开始
 
-### 1. 从源码编译（零依赖）
+### 1. 从源码编译（零依赖，`< 1 秒`）
 
 ```bash
 cd native
 make
 ./veltrix version
+./veltrix spec
 ```
 
-### 2. 运行建模脚本并导出
+### 2. 参数化建模与 STEP / 3MF / GLB / 工程蓝图 SVG 导出
 
 ```bash
-./native/veltrix eval bench/tasks_26/track_b_csg_stress_8/plate100_batch.sculta \
-  --strict --out plate100.glb --render plate100.png --draw plate100.svg
+./native/veltrix eval --json --strict bench/tasks_26/track_b_csg_stress_8/plate100_batch.sculta \
+  --out plate100.glb --draw plate100.svg
+
+./native/veltrix eval --strict bench/tasks_26/track_a_canonical_12/hex_nut.sculta \
+  --out hex_nut.step
+
+# 零子进程开销批量编译全套零件（含水密审计与 GLB 落盘 < 1.9 ms/件）
+./native/veltrix batch --json --strict --out-dir /tmp/glbs bench/tasks_26/track_a_canonical_12/*.sculta
 ```
 
-支持导出格式：`.glb`（`VEC4` RGBA `BLEND`）、`.stl`、`.obj`、`.3mf`、`.step`、四视图 `.png`、工程蓝图 `.svg`。
+原生支持格式：`.glb`（单件或 `--scene` 多部件 PBR + `KHR_lights_punctual` 灯光 + `cameras` 相机）、`.stl`、`.obj`（`--yup`）、`.step`（ISO-10303-21 AP214 闭合壳 B-Rep）、`.3mf`（OPC/ZIP 打印包）、`.svg`（1200×900 四视图工程蓝图）、`.png`（极速四视图或写实光追）、`.gif`（GIF89a 循环动画）、`.y4m`（`YUV4MPEG2` 无损视频流）。
 
-### 3. 打开浏览器交互式工作台
+### 3. 写实路径追踪与参数化动画
 
-直接用现代浏览器打开 `studio/veltrix_studio.html`：
-- 内置 26 道 Track A/B/C 评测预设与 5 个示例模型（默认 `Balanced 64³`，最高 `Ultra 96³`）。
-- 实时编辑 `Veltrix-Pipe` 脚本，查看 `.rt` / `.antt` 转译、流形拓扑门禁与 Z 剖切面，一键导出 `.glb` / `.stl` / `.obj`。
+内置多核 12-Bin SAH-BVH 路径追踪器，支持直接光源采样（NEE 软阴影）、Principled BSDF（金属、电介质光学玻璃折射 `glass`/`ior`、清漆层 `clearcoat`、Charlie 丝绒微表面 `sheen`、自发光 `emission`）、7 种无 UV 三维实体程序纹理（`wood`、`marble`、`voronoi`、`checker`、`brick`、`noise`、`carbon`）、无 UV 三平面照片贴图（`texture="img.ppm|.tga|.hdr"`）、Radiance `.hdr` 全景 HDRI 与 4 种内置影棚/户外天光（`"studio"`/`"sunset"`/`"alpine"`/`"night"`）、薄透镜景深（`aperture`、`focus`）、光学镜头特效（`exposure`、`vignette`、`ca`、`bloom`）、3 阶 À-Trous 法线/深度引导降噪以及 `AgX` / `ACES` 色调映射：
 
-### 4. 作为 MCP Server 接入 AI 客户端
+```python
+plate = box(3.8, 2.3, 0.32, z0=0)
+  | bevel(vertical, 0.28, segs=12)
+  | cut(cyl(0.24, 1.0, segs=64))
+  | cut(cyl(0.16, 1.0, segs=48), at=[(1.45,0.72,0), (-1.45,0.72,0), (1.45,-0.72,0), (-1.45,-0.72,0)])
+  | mat("steel", metallic=0.95, roughness=0.18)
 
-在 Claude Desktop、Cursor 或其他 stdio MCP 宿主中添加配置：
+drive_gear = gear(20, 0.082, 0.30, bore=0.24, z0=0.32) | mat("gold", clearcoat=0.55, roughness=0.18)
+shaft = thread(0.23, 0.085, 1.15, at=(0, 0, 0.58)) | mat("titanium", metallic=0.92, roughness=0.22)
+lens  = sphere(0.54, at=(-1.12, 0.05, 0.86)) | mat("glass", ior=1.52, roughness=0.02)
+orb   = sphere(0.44, at=(1.15, 0.08, 0.76)) | mat("velvet", sheen=0.92, roughness=0.72)
+plinth = rbox(4.8, 3.3, 0.24, r=0.06, at=(0, 0, -0.12)) | mat("walnut", shader="wood", scale=2.6)
+
+sky("studio", power=0.75)
+light("area", at=(-3.6, -4.6, 5.6), to=(0, 0, 0.45), power=1150, size=3.2)
+camera((3.9, -4.7, 3.1), (0, 0, 0.36), fov=34, aperture=0.014, focus=6.15)
+render(size=(960, 540), spp=64, denoise=1, tonemap="agx", exposure=1.06, vignette=0.12, bloom=0.08)
+```
+
+<p align="center">
+  <img src=".github/mech-drive-anim.gif" alt="由 Veltrix 内置多核 SAH-BVH 路径追踪动画器原生直出的 24 帧渐开线双齿轮啮合传动（16 齿黄金主动小齿轮 + 24 齿拉丝钢从动直齿轮）与 Frenet-Serret 螺旋弹簧同步伸缩循环 GIF 动画" width="100%" />
+</p>
+
+```bash
+# 导出多部件 PBR 场景 GLB（自动剔除 _ 前缀辅助体）并渲染 AgX 降噪成片
+./native/veltrix eval --strict --scene scene.vlx --out scene.glb --render shot.png
+
+# 一键渲染上图渐开线双齿轮啮合传动与螺旋弹簧伸缩高清循环动画（24 帧 @ 24 fps，LZW 压缩 GIF89a）
+./native/veltrix render rattle_workspace/examples/06_meshing_gears_spring_anim.vlx --out .github/mech-drive-anim.gif
+```
+
+### 4. AI Agent 技能与 MCP Server 接入
+
+- **Claude Code / Cursor / Codex 技能**: 直接加载 `skills/veltrix/SKILL.md` 或运行 `./native/veltrix spec`。
+- **Stdio MCP Server（`~225 tokens`）**:
 
 ```json
 {
@@ -67,88 +109,67 @@ make
 }
 ```
 
-### 5. 运行三引擎自动评测套件
+## 四引擎全方位对比（Veltrix vs Bob vs Sculta vs Blender）
 
-```bash
-SCULTA_BIN=/path/to/sculta python3 bench/run_tri_engine_suite.py
-```
+| 能力 / 指标 | Veltrix `0.0.1` | Bndrwe/bob | Sculta `0.4.8` | Blender `4.0 / 5.3` |
+| --- | --- | --- | --- | --- |
+| 开源协议 | **Apache-2.0** | MIT | GPL-3.0 | GPL-3.0 |
+| 原生运行平台 | **macOS Apple Silicon + Linux x86_64/ARM64 + 浏览器 WebGL** | 仅 Linux `x86_64` AVX2 | Linux / macOS | 桌面操作系统 |
+| 二进制体积 | **213.8 KB**（MCP `181.2 KB`） | 1.03 MB（`1,029,632 B`） | 4.06 MB | 149 MB + 467 MB 依赖库 |
+| 编译门槛 | **< 1 秒 `make`（零依赖 C11）** + 可选 Rattle/AnTT | Bazel + Rust + Rattle（数小时引导） | Rust / Cargo | C/C++ + Python |
+| 全流程端到端几何均值 | **2.981 ms**（`batch` 模式 **1.908 ms**） | 2.89 ms（作者 4 核基准） | 5.81 ms | 637 ms |
+| 纯建模步几何均值 | **0.952 ms**（`batch` 模式 **0.788 ms**，`IoU 0.9966`） | 1.07 ms | 2.51 ms | 29.0 ms |
+| 冷启动 / 工作峰值内存 | Linux **0.43 ms**（macOS `1.69 ms`）/ **1.39–1.52 MB** | 0.97 ms / 1.98 MB | 1.52 ms / 5.86 MB | 425 ms / 220 MB |
+| 重度 CSG 压测（8 题总计） | 端到端 **42.15 ms** / 内核 **29.12 ms** | 局部布尔 + BSP 回退 | 689.03 ms（慢 `16.3×`） | — |
+| 相切/共面极限题（6 题） | **6/6 PASS**（O(E) Sheet-B 尖点解耦） | 边接触需手动重叠 | 0/6 PASS | 需手动修模 |
+| 精密机械传动 CAD 原语 | **`gear` 渐开线齿轮、`thread` 内外螺纹、`spring` 弹簧** | 无（仅手工近似拼凑） | 无 | 需插件 |
+| TPMS 极小曲面超材料 | **4 类**（`gyroid`/`schwarz_p`/`diamond`/`lidinoid`） | 不支持 | 不支持 | 几何节点 |
+| C¹ 平滑融合与 45° 倒角布尔 | **`sadd`/`scut`/`sintersect` + `chamfer_add/cut`** | 仅硬布尔 + 边 bevel | 仅硬布尔 | 修改器 |
+| 光追、HDRI、贴图与光学镜头 | **SAH-BVH + `.hdr` HDRI + 三平面照片贴图 + 7 种 3D 纹理 + 丝绒 Sheen + 薄透镜景深 + 暗角/色散 + SVGF + AgX/ACES** | BVH + HDRI + 盒映射贴图 + 6 种纹理 + Sheen + 景深 + 降噪 + AgX/ACES | 无 | Cycles |
+| 参数化动画（`.gif`/`.y4m`） | **原生支持**（`t`、GIF89a、Y4M、PNG 序列） | 支持 | 不支持 | 支持 |
+| 工业 STEP AP214 与 3MF | **原生支持**（`.step` 闭合壳 + `.3mf` OPC 包） | 不支持 | 不支持 | 需插件 |
+| 四视图工程蓝图 `.svg` | **原生支持**（1200×900 含 DFM 标题栏） | 不支持 | 基础 SVG | Freestyle |
+| 零后端 WebGL 工作台与 MCP | **内置**（`studio/veltrix_studio.html` + `veltrix-mcp` `tx` 回滚） | 无 GUI / 无 MCP Server | 无 GUI | 桌面端 GUI |
+| 物理量测与打印 DFM 审计 | **水密、`components`、亏格、`3×3` 转动惯量、`dfm_grade`、`hint`** | 水密、`components`、亏格、体积 | 基础网格统计 | 需插件 |
+
+## 基准实测
+
+本地一键复现全套评测：`python3 bench/run_quad_engine_suite.py`（即时编译原生 C `posix_spawn` + `wait4`/`getrusage` 计时器，生成 `bench/quad_engine_verified_report.json`）。
+
+- **Track A（12 道标准题对比 Blender 5.3 真值网格）**: **12/12 PASS**，平均三维体积交并比 **IoU = `0.9966`**（其中 **9/12** 题达到 **`IoU = 1.0000`**），`posix_spawn` 全流程端到端几何均值 **`2.981 ms`**（`veltrix batch` 批量模式 **`1.908 ms/件`**），内核建模+审计+GLB 几何均值 **`0.952 ms`**（`veltrix batch` 批量模式 **`0.788 ms/件`**）。
+- **Track B（8 道重度 CSG 布尔压测）**: **8/8 PASS**，8 题 `posix_spawn` 端到端总耗时 **`42.15 ms`**（内核总计 **`29.12 ms`** vs Sculta `689.03 ms` —— **端到端快 16.3×**）：
+  - `chain40_holes`：内核 **`0.82 ms`** / 端到端 **`2.40 ms`**（对比 Sculta `84.73 ms`，**快 35.3×**）
+  - `seq30_holes`：内核 **`0.85 ms`** / 端到端 **`2.46 ms`**（对比 Sculta `67.18 ms`，**快 27.3×**）
+  - `flange72_batch`：内核 **`1.63 ms`** / 端到端 **`3.15 ms`**（对比 Sculta `140.96 ms`，**快 44.7×**）
+  - `plate100_batch`：内核 **`2.56 ms`** / 端到端 **`4.28 ms`**（对比 Sculta `188.68 ms`，**快 44.1×**）
+- **Track C（6 道极限相切与超材料题）**: **6/6 PASS**（`issue802_tangent_1`、`issue802_tangent_2`、`issue799_coplanar_inset`、`issue782_nested_for`、`issue778_smooth_sadd`、`nextgen_gyroid_tpms` 52,576 面水密晶格仅 `25.52 ms`）。
+- **Track E（25 项全谱能力与形式化证明门禁 `G01`–`G25`）**: **25/25 PASS**，完整覆盖 9 类导出格式、精密机械 `gear`/`thread`/`spring` 原语、AnTT `MechanicalProofs.antt` 欧拉示性数与半边平衡逐顶点一致性校验（`G25`）、`.hdr` HDRI + `.ppm` 三平面贴图 + Charlie 丝绒 + 薄透镜景深 + 镜头暗角/色散、`KHR_lights_punctual` 多部件场景 GLB、4 类 TPMS 晶格、零进程开销 `veltrix batch` 及 MCP 事务回滚。
 
 ## Releases 与 Packages
 
-推送 `v*` 标签后，`.github/workflows/release.yml` 会自动构建多平台二进制并发布容器镜像：
-
-- **GitHub Releases**: 预编译归档 `veltrix-<version>-linux-x86_64.tar.gz` 与 `veltrix-<version>-macos-arm64.tar.gz`（附 `SHA256SUMS.txt`）。
-- **GitHub Packages (GHCR)**:
+推送 `v*` 标签后，`.github/workflows/release.yml` 自动构建多平台二进制与 GHCR 镜像，`.github/workflows/pages.yml` 自动将 **Veltrix Studio** 部署到 GitHub Pages：
 
 ```bash
 docker pull ghcr.io/xiaokaizhou/veltrix:0.0.1
 docker run --rm -v "$PWD:/work" ghcr.io/xiaokaizhou/veltrix:0.0.1 \
-  eval /work/part.sculta --strict --out /work/part.glb
+  eval --json --strict /work/part.sculta --out /work/part.glb
 ```
-
-## 核心架构
-
-- **Tier-1 精确解析与 2.5D 通道**: 解析旋转体 `revolve` 与 Eberly 水平射线反射锥桥接 + 耳切法多孔/抽壳挤出，直出零冗余三角网（百孔板欧拉示性数 `χ = -198`）。
-- **Tier-2 亚体素 Hermite SVD-QEF 通道**: `4×4×4` 稀疏块区间剪枝、4 步割线-二分求根、`10⁻⁴h` 四面体精确梯度、`3×3` Jacobi SVD 伪逆 QEF（尖锐棱边禁用牛顿拉偏）与 Sheet-B 中点去捏合。
-- **工程原语与算子**: `box`、`rbox`、`sphere`、`cyl`、`cone`、`torus`、`hex`、`revolve`、`arc_tube`、`gyroid`、`sadd` / `scut`、`twist`、`radial`、`rot` 与嵌套 `for` 推导式。
-
-## 基准实测
-
-`x86_64` Linux 同机子进程端到端实测（相同脚本输入 + 严格流形校验 + 文件落盘）。原始报告：`bench/tri_engine_verified_report.json`。
-
-| 指标 | Veltrix `0.0.1` | Sculta `v0.4.7` | Blender `5.3.0` |
-| --- | --- | --- | --- |
-| 26 题总通过率 | **26/26 (100%)** | 20/26 (76.9%) | ~79.1% (LLM Pass@3) |
-| Track A（12 道标准题） | **41.07 ms** (`IoU 0.9875`) | 44.24 ms (`IoU 0.9984`) | ~15,600 ms |
-| Track B（8 道 CSG 压测） | **100.37 ms** (**快 6.86×**) | 689.03 ms | — |
-| Track C（6 道极限/超材料） | **6/6 PASS** | 0/6 PASS | — |
-| 功能门禁（10 项） | **10/10 PASS** | 5/10 PASS | — |
-| MCP Schema 开销 | **~210 tokens** | ~900 tokens | — |
-| 二进制 / 峰值 RSS | **134.5 KB / 4.62 MB** | 4,012.9 KB / 8.33 MB | 953 MB / 223.0 MB |
-
-<details>
-<summary>展开 Track B 与 Track C 逐题耗时</summary>
-
-| 用例 | Veltrix `0.0.1` | Sculta `v0.4.7` | 加速比 |
-| --- | --- | --- | --- |
-| `chain40_holes` | **3.93 ms** | 84.73 ms | **21.6×** |
-| `seq30_holes` | **4.33 ms** | 67.18 ms | **15.5×** |
-| `flange72_batch` | **10.69 ms** | 140.96 ms | **13.2×** |
-| `plate100_batch` | **19.36 ms** | 188.68 ms | **9.7×** |
-| `plate20_batch` | **4.40 ms** | 41.57 ms | **9.5×** |
-| `bracket_agent` | **12.38 ms** | 92.49 ms | **7.5×** |
-| `seq24_bosses_union` | **22.47 ms** | 42.91 ms | **1.9×** |
-| `mill_slots_bores` | **22.82 ms** | 30.51 ms | **1.3×** |
-| `issue802_tangent_1` / `_2` | **13.39 / 5.47 ms** | FAIL | — |
-| `issue799_coplanar_inset` | **0.91 ms** | FAIL | — |
-| `issue782_nested_for` | **1.78 ms** | FAIL | — |
-| `issue778_smooth_sadd` | **3.80 ms** | FAIL | — |
-| `nextgen_gyroid_tpms` | **42.17 ms** | FAIL | — |
-
-</details>
 
 ## 目录结构
 
 ```text
 .
-├── native/              # 零依赖 C11/AVX2 CLI (veltrix.c) 与 MCP Server (veltrix_mcp.c)
-├── studio/              # 单文件 WebGL 交互式工作台 (veltrix_studio.html)
+├── native/              # 零依赖 C11 CLI (veltrix.c)、SAH-BVH 光追引擎 (veltrix_pt.h) 与 MCP Server
+├── studio/              # 单文件 WebGL 交互式 CAD / 机械传动 / TPMS 工作台 (veltrix_studio.html)
+├── skills/veltrix/      # Claude Code / Cursor / Codex / Gemini 即插即用 SKILL.md
 ├── rattle_workspace/    # Anthropic Rattle (.rt) + AnTT (.antt) 形式化工作区与 GBNF 语法
-├── bench/               # 26 题三引擎评测脚本、真值参考网格与验证报告
-├── .github/             # Releases/Packages 自动发布工作流与 Issue 模板
-├── Dockerfile           # 用于 GHCR 的极简 CLI/MCP 容器镜像
-├── AGENTS.md            # AI 编程 Agent 协作规范与几何不变量契约
+├── bench/               # 26 题 + 25 项能力与形式化证明门禁自动评测套件与 Blender 5.3 真值网格
+├── .github/             # Releases、GHCR Packages、GitHub Pages 工作流与 Issue 模板
+├── Dockerfile           # 极简 Alpine CLI/MCP 容器镜像
+├── AGENTS.md            # AI 编程 Agent 架构指南与几何不变量契约
 └── LICENSE              # Apache-2.0
 ```
 
-## 形式化构建（可选，Linux `x86-64-v3`）
+## 开源许可
 
-```bash
-cd rattle_workspace
-bazel build //crates/veltrix_cli:veltrix //crates/veltrix_mcp:veltrix_mcp
-bazel test //...
-```
-
-## 参与贡献与许可
-
-欢迎提交 Issue、基准复现与 Pull Request（请使用 `.github/ISSUE_TEMPLATE/` 下的模板）。本项目基于 [Apache License 2.0](LICENSE) 开源。
+本项目基于 [Apache License 2.0](LICENSE) 开源。
