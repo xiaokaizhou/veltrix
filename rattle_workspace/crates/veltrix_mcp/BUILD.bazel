@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "veltrix_mcp",
+    o3 = True,
+    deps = [
+        "//crates/veltrix_core",
+        "//crates/veltrix_lang",
+        "@rattle//library/std",
+    ],
+)

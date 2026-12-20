@@ -1,0 +1,2 @@
+units("mm")
+p = gyroid(freq=0.22, t=1.5, bounds=(20, 20, 20))

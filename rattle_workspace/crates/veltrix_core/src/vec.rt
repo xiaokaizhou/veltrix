@@ -1,0 +1,283 @@
+#![dialect(Rust)]
+
+use core::ops::{Add, Div, Mul, Sub};
+use core::simd::Simd;
+
+ghost { from Rattle.veltrix_core.specs.Operators use Dot, Each, Product, Sum, Difference, ValidInterval };
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Vec2 {
+    pub x: f64,
+    pub y: f64,
+}
+
+impl Vec2 {
+    pub const fn new(x: f64, y: f64) -> Vec2 {
+        Vec2 { x, y }
+    }
+
+    pub fn length(self) -> f64 {
+        self.x.hypot(self.y)
+    }
+
+    pub fn max_scalar(self, s: f64) -> Vec2 {
+        Vec2 {
+            x: self.x.max(s),
+            y: self.y.max(s),
+        }
+    }
+
+    pub fn abs(self) -> Vec2 {
+        Vec2 {
+            x: self.x.abs(),
+            y: self.y.abs(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Vec3 {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+pub const ZERO3: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 0.0 };
+
+impl Vec3 {
+    pub const fn new(x: f64, y: f64) -> Vec3 {
+        Vec3 { x, y, z: 0.0 }
+    }
+
+    pub const fn xyz(x: f64, y: f64, z: f64) -> Vec3 {
+        Vec3 { x, y, z }
+    }
+
+    pub const fn splat(v: f64) -> Vec3 {
+        Vec3 { x: v, y: v, z: v }
+    }
+
+    pub fn dot(self, v: Vec3) -> f64
+        ensures { Dot self v result }
+    {
+        self.x * v.x + self.y * v.y + self.z * v.z
+    }
+
+    pub fn cross(self, v: Vec3) -> Vec3 {
+        Vec3 {
+            x: self.y * v.z - self.z * v.y,
+            y: self.z * v.x - self.x * v.z,
+            z: self.x * v.y - self.y * v.x,
+        }
+    }
+
+    pub fn length_sq(self) -> f64 {
+        self.x * self.x + self.y * self.y + self.z * self.z
+    }
+
+    pub fn length(self) -> f64 {
+        self.length_sq().sqrt()
+    }
+
+    pub fn normalized_or(self, fallback: Vec3) -> Vec3 {
+        let len = self.length();
+        if len > 1.0e-12 && len.is_finite() {
+            Vec3 {
+                x: self.x / len,
+                y: self.y / len,
+                z: self.z / len,
+            }
+        } else {
+            fallback
+        }
+    }
+
+    pub fn abs(self) -> Vec3 {
+        Vec3 {
+            x: self.x.abs(),
+            y: self.y.abs(),
+            z: self.z.abs(),
+        }
+    }
+
+    pub fn min(self, rhs: Vec3) -> Vec3 {
+        Vec3 {
+            x: self.x.min(rhs.x),
+            y: self.y.min(rhs.y),
+            z: self.z.min(rhs.z),
+        }
+    }
+
+    pub fn max(self, rhs: Vec3) -> Vec3 {
+        Vec3 {
+            x: self.x.max(rhs.x),
+            y: self.y.max(rhs.y),
+            z: self.z.max(rhs.z),
+        }
+    }
+
+    pub fn is_finite_all(self) -> bool {
+        self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
+    }
+}
+
+impl Add for Vec3 {
+    type Output = Vec3;
+    ghost gives = { Each Sum };
+
+    fn add(self, v: Vec3) -> Vec3 {
+        Vec3 { x: self.x + v.x, y: self.y + v.y, z: self.z + v.z }
+    }
+}
+
+impl Sub for Vec3 {
+    type Output = Vec3;
+    ghost gives = { Each Difference };
+
+    fn sub(self, v: Vec3) -> Vec3 {
+        Vec3 { x: self.x - v.x, y: self.y - v.y, z: self.z - v.z }
+    }
+}
+
+impl Mul<f64> for Vec3 {
+    type Output = Vec3;
+
+    fn mul(self, s: f64) -> Vec3 {
+        Vec3 { x: self.x * s, y: self.y * s, z: self.z * s }
+    }
+}
+
+impl Div<f64> for Vec3 {
+    type Output = Vec3;
+
+    fn div(self, s: f64) -> Vec3 {
+        Vec3 { x: self.x / s, y: self.y / s, z: self.z / s }
+    }
+}
+
+/// 4-wide AVX2 SIMD packet (`Simd<f64, 4>`) for evaluating 4 octree corner SDFs simultaneously
+/// on x86-64-v3 targets.
+#[derive(Clone, Copy)]
+pub struct Vec3x4 {
+    pub x: Simd<f64, 4>,
+    pub y: Simd<f64, 4>,
+    pub z: Simd<f64, 4>,
+}
+
+impl Vec3x4 {
+    pub fn from_points(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3) -> Vec3x4 {
+        Vec3x4 {
+            x: Simd::from_array([p0.x, p1.x, p2.x, p3.x]),
+            y: Simd::from_array([p0.y, p1.y, p2.y, p3.y]),
+            z: Simd::from_array([p0.z, p1.z, p2.z, p3.z]),
+        }
+    }
+
+    pub fn length_sq(self) -> Simd<f64, 4> {
+        self.x * self.x + self.y * self.y + self.z * self.z
+    }
+}
+
+/// Closed interval `[lo, hi]` for guaranteed conservative octree spatial pruning,
+/// eliminating Lipschitz holes on non-uniform scale, twist, bend, and TPMS gyroid fields.
+#[derive(Clone, Copy, Debug)]
+pub struct Interval {
+    pub lo: f64,
+    pub hi: f64,
+}
+
+impl Interval {
+    pub fn new(a: f64, b: f64) -> Interval
+        ensures { ValidInterval result }
+    {
+        if a <= b {
+            Interval { lo: a, hi: b }
+        } else {
+            Interval { lo: b, hi: a }
+        }
+    }
+
+    pub const fn point(v: f64) -> Interval {
+        Interval { lo: v, hi: v }
+    }
+
+    pub fn contains_zero(self) -> bool {
+        self.lo <= 0.0 && self.hi >= 0.0
+    }
+
+    pub fn add(self, rhs: Interval) -> Interval {
+        Interval { lo: self.lo + rhs.lo, hi: self.hi + rhs.hi }
+    }
+
+    pub fn sub(self, rhs: Interval) -> Interval {
+        Interval { lo: self.lo - rhs.hi, hi: self.hi - rhs.lo }
+    }
+
+    pub fn neg(self) -> Interval {
+        Interval { lo: -self.hi, hi: -self.lo }
+    }
+
+    pub fn min(self, rhs: Interval) -> Interval {
+        Interval { lo: self.lo.min(rhs.lo), hi: self.hi.min(rhs.hi) }
+    }
+
+    pub fn max(self, rhs: Interval) -> Interval {
+        Interval { lo: self.lo.max(rhs.lo), hi: self.hi.max(rhs.hi) }
+    }
+
+    pub fn abs(self) -> Interval {
+        if self.contains_zero() {
+            Interval { lo: 0.0, hi: self.lo.abs().max(self.hi.abs()) }
+        } else {
+            Interval::new(self.lo.abs(), self.hi.abs())
+        }
+    }
+
+    pub fn widen(self, pad: f64) -> Interval {
+        let p = pad.abs();
+        Interval { lo: self.lo - p, hi: self.hi + p }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Aabb3 {
+    pub min: Vec3,
+    pub max: Vec3,
+}
+
+impl Aabb3 {
+    pub const fn new(min: Vec3, max: Vec3) -> Aabb3 {
+        Aabb3 { min, max }
+    }
+
+    pub fn center(self) -> Vec3 {
+        (self.min + self.max) * 0.5
+    }
+
+    pub fn extents(self) -> Vec3 {
+        self.max - self.min
+    }
+
+    pub fn diagonal(self) -> f64 {
+        self.extents().length()
+    }
+
+    pub fn half_diagonal(self) -> f64 {
+        self.diagonal() * 0.5
+    }
+
+    pub fn union(self, rhs: Aabb3) -> Aabb3 {
+        Aabb3 {
+            min: self.min.min(rhs.min),
+            max: self.max.max(rhs.max),
+        }
+    }
+
+    pub fn expand(self, margin: f64) -> Aabb3 {
+        let m = Vec3::splat(margin);
+        Aabb3 {
+            min: self.min - m,
+            max: self.max + m,
+        }
+    }
+}

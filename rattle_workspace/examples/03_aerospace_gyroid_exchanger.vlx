@@ -1,0 +1,6 @@
+# Aerospace TPMS Gyroid Heat Exchanger Core — impossible in polyhedral-only mesh kernels
+units("mm")
+exchanger = gyroid(freq=0.20, t=1.5, bounds=(24, 24, 24))
+  | sadd(torus(24, 2.5, at=(0, 0, -22)), k=4.0)
+  | sadd(torus(24, 2.5, at=(0, 0, 22)), k=4.0)
+  | mat("inconel_718", color=(0.32, 0.75, 0.66, 1.0), metallic=0.70, roughness=0.26)

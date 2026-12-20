@@ -1,0 +1,54 @@
+# Veltrix-Pipe Constrained Decoding Grammar (llama.cpp / XGrammar / vLLM)
+# Strictly backward-compatible superset of Sculta-Pipe adding smooth F-Rep booleans,
+# chamfer booleans, TPMS lattices (gyroid, schwarz_p, diamond), and nested comprehensions.
+
+root        ::= (ws? stmt (newline ws? stmt)*)? ws? newline?
+stmt        ::= comment | unit_decl | macro_def | group_decl | del_stmt | assign
+comment     ::= "#" [^\\n]*
+unit_decl   ::= "units(" ws? ("\\"mm\\"" | "\\"cm\\"" | "\\"m\\"" | "\\"in\\"") ws? ")"
+macro_def   ::= "def" ws1 ident "(" param_list? ")" ws? "=" ws? pipe_expr
+group_decl  ::= "group(" ws? string (ws? "," ws? kw_arg)* ws? ")"
+del_stmt    ::= "del(" ws? string ws? ")"
+assign      ::= ident ws? "=" ws? pipe_expr
+
+pipe_expr   ::= primary (ws? "|" ws? stage)*
+stage       ::= op_name "(" arg_list? ")"
+
+op_name     ::= "add" | "union" | "cut" | "sub" | "diff" | "intersect"
+              | "sadd" | "scut" | "sintersect" | "cadd" | "ccut"
+              | "shell" | "round" | "bevel" | "extrude" | "inset" | "subsurf"
+              | "twist" | "bend" | "taper" | "move" | "translate" | "rot" | "rotate"
+              | "scale" | "mirror" | "align" | "align_z0" | "on" | "pivot"
+              | "array" | "pattern_linear" | "radial" | "pattern_radial"
+              | "mat" | "color" | "vcolor"
+
+primary     ::= prim_call | list_comp | list_lit | tuple_lit | number | string | ident | "(" ws? arith_expr ws? ")"
+prim_call   ::= prim_name "(" arg_list? ")"
+prim_name   ::= "box" | "rbox" | "sphere" | "icosphere" | "cyl" | "cone" | "torus"
+              | "capsule" | "pipe" | "hex" | "gear" | "thread"
+              | "gyroid" | "schwarz_p" | "diamond"
+              | "extrude2d" | "revolve" | "loft" | "sweep" | "tube"
+              | "sin" | "cos" | "tan" | "atan2" | "sqrt" | "abs"
+              | "floor" | "ceil" | "round" | "min" | "max" | "clamp" | "pow" | "rand"
+
+list_comp   ::= "[" ws? arith_expr (ws1 "for" ws1 ident ws1 "in" ws1 iter_expr)+ (ws1 "if" ws1 arith_expr)? ws? "]"
+iter_expr   ::= "range(" ws? arith_expr (ws? "," ws? arith_expr)? ws? ")" | ident | list_lit
+list_lit    ::= "[" ws? (arith_expr (ws? "," ws? arith_expr)*)? ws? "]"
+tuple_lit   ::= "(" ws? arith_expr ws? "," ws? arith_expr (ws? "," ws? arith_expr)* ws? ")"
+
+arg_list    ::= arg (ws? "," ws? arg)*
+arg         ::= kw_arg | pipe_expr | arith_expr
+kw_arg      ::= ident ws? "=" ws? (pipe_expr | arith_expr)
+param_list  ::= param (ws? "," ws? param)*
+param       ::= ident (ws? "=" ws? arith_expr)?
+
+arith_expr  ::= term (ws? ("+" | "-" | "==" | "!=" | "<=" | ">=" | "<" | ">") ws? term)*
+term        ::= factor (ws? ("*" | "/" | "//" | "%") ws? factor)*
+factor      ::= ("-" | "+")? primary ("[" ws? arith_expr ws? "]")*
+
+ident       ::= [a-zA-Z_] [a-zA-Z0-9_]*
+number      ::= [0-9]+ ("." [0-9]+)? (("e" | "E") ("+" | "-")? [0-9]+)?
+string      ::= "\\"" [^"\\n]* "\\""
+newline     ::= ("\\r"? "\\n")+
+ws          ::= [ \\t]* ("\\\\" "\\r"? "\\n" [ \\t]*)*
+ws1         ::= [ \\t]+

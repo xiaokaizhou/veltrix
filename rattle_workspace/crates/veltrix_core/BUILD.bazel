@@ -1,0 +1,9 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# rattle_library automatically discovers src/, specs/, lemmas/, and proofs/
+rattle_library(
+    name = "veltrix_core",
+    deps = [
+        "@rattle//library/std",
+    ],
+)

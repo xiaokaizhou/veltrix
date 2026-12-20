@@ -1,0 +1,2 @@
+pts = [(-3 + 3*x, -3 + 3*y, 0) for x in range(3) for y in range(3)]
+p = box(10, 10, 1) | cut(cyl(0.3, 2), at=pts)

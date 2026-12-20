@@ -1,0 +1,9 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "veltrix_lang",
+    deps = [
+        "//crates/veltrix_core",
+        "@rattle//library/std",
+    ],
+)

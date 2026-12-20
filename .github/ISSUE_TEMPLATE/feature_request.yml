@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest a primitive, export format, benchmark task, or Studio improvement.
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow or modeling task would this improve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the syntax, CLI flag, or UI behavior you envision.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Benchmarks, example scripts, or references.

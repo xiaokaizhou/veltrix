@@ -1,0 +1,7 @@
+-- Copyright 2026 Veltrix Contributors
+-- SPDX-License-Identifier: Apache-2.0
+-- Topological Link Condition for Manifold-Preserving Coplanar Edge Collapse (Veltrix 0.0.1):
+-- Collapsing edge (u, v) preserves closed 2-manifoldness iff |Link(u) ∩ Link(v)| == 2.
+
+abbrev pub LinkCondition2Manifold : (shared_link_neighbors : ℕ) → Type 0
+LinkCondition2Manifold shared_link_neighbors = shared_link_neighbors ≡ 2

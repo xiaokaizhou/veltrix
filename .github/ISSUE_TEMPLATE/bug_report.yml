@@ -1,0 +1,32 @@
+name: Bug report
+description: Report a crash, non-manifold output, or unexpected geometry result.
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Briefly describe the issue and expected result.
+    validations:
+      required: true
+  - type: textarea
+    id: script
+    attributes:
+      label: Minimal repro script (.sculta / .vlx)
+      description: Paste the smallest script that reproduces the issue.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Veltrix version & platform
+      placeholder: "e.g., v0.0.1 / macOS arm64 or Linux x86_64"
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: CLI output / error log
+      render: shell

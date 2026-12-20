@@ -1,0 +1,14 @@
+-- Copyright 2026 Veltrix Contributors
+-- SPDX-License-Identifier: Apache-2.0
+-- Byte-level layout contracts for Khronos glTF 2.0 (.glb) and Binary STL exporters.
+
+-- Khronos GLB 2.0 header magic ("glTF" = 0x46546C67), JSON chunk ("JSON" = 0x4E4F534A), BIN chunk ("BIN\\0" = 0x004E4942)
+abbrev pub GlbAligned4 : (total_len json_chunk_len bin_chunk_len : ℕ) → Type 0
+GlbAligned4 total_len json_chunk_len bin_chunk_len =
+    (json_chunk_len % 4 ≡ 0)
+    × (bin_chunk_len % 4 ≡ 0)
+    × (total_len ≡ (12 + json_chunk_len + bin_chunk_len))
+
+-- Binary STL exact byte count invariant: 80-byte header + 4-byte uint32 count + 50 bytes per triangle
+abbrev pub StlExactLen : (byte_len tri_count : ℕ) → Type 0
+StlExactLen byte_len tri_count = byte_len ≡ (84 + (50 * tri_count))

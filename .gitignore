@@ -1,0 +1,37 @@
+# Build artifacts & compiled binaries
+build/
+bazel-*/
+native/veltrix
+native/veltrix-mcp
+*.o
+*.a
+*.so
+*.dylib
+*.exe
+*.out
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Temporary benchmark outputs
+bench/tmp_*/
+bench/out_*/
+bench/*.png
+bench/*.svg
+bench/*.stl
+bench/*.obj
+bench/*.3mf
+bench/*.step
+bench/*.glb
+!bench/ref_meshes_blender_5_3/*.glb
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.prev

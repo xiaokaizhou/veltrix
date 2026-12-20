@@ -1,0 +1,1 @@
+p = box(4, 4, 2) | cut(cyl(0.5, 4)) | inset(top, 0.2)

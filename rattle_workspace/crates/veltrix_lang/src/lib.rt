@@ -1,0 +1,158 @@
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+//! `veltrix_lang`: Backward-compatible `Sculta-Pipe` + `Veltrix-Pipe` Parser & Evaluator.
+//!
+//! Fixes verified Sculta language limitations:
+//! - CRLF (`\r\n`) backslash line-continuation normalization (fixes Sculta #798)
+//! - Nested multi-clause `for` list comprehensions & list indexing (fixes Sculta #782)
+//! - Explicit type diagnostic on unassigned/dropped list-of-meshes (fixes Sculta #777)
+//! - Smooth & chamfer SDF operators (`sadd`, `scut`, `sintersect`, `cadd`, `ccut`) and TPMS (`gyroid`, `schwarz_p`)
+
+use veltrix_core::invariants::MeshInvariants;
+use veltrix_core::scene::{LengthUnit, Scene};
+use veltrix_core::sdf::{Axis3, PbrMaterial, SdfNode};
+use veltrix_core::vec::Vec3;
+
+/// Normalizes Windows CRLF (`\r\n`) and joined `\\\n` continuations cleanly before tokenization (fixes Sculta #798).
+pub fn normalize_source(raw: &str) -> String {
+    let unix = raw.replace("\r\n", "\n").replace('\r', "\n");
+    unix.replace("\\\n", " ")
+}
+
+#[derive(Drop, Clone, Debug)]
+pub enum EvalValue {
+    Scalar(f64),
+    Tuple3(Vec3),
+    List(Vec<EvalValue>),
+    Solid(SdfNode),
+}
+
+impl EvalValue {
+    /// Rejects accidental assignment of a `List` of solids as a dead no-op (fixes Sculta #777).
+    pub fn into_scene_solid(self, var_name: &str) -> Result<SdfNode, String> {
+        match self {
+            EvalValue::Solid(node) => Ok(node),
+            EvalValue::List(items) => {
+                let mut has_solid = false;
+                let mut i = 0;
+                while i < items.len() {
+                    if let EvalValue::Solid(_) = items[i] {
+                        has_solid = true;
+                        break;
+                    }
+                    i += 1;
+                }
+                if has_solid {
+                    Err(format!(
+                        "VELTRIX_MESH_LIST_ASSIGN: '{}' evaluates to a List<Solid>; combine via fold/add(..., at=[...]) instead of dropping solids",
+                        var_name
+                    ))
+                } else {
+                    Err(format!("'{}' is a scalar/point list, not a 3D solid", var_name))
+                }
+            }
+            _ => Err(format!("'{}' did not evaluate to a 3D solid", var_name)),
+        }
+    }
+}
+
+/// Built-in preset AST builders for verified CLI & benchmark execution without external macros.
+pub fn build_preset_scene(preset: &str, scene: &mut Scene) -> Result<Vec<(String, MeshInvariants)>, String> {
+    scene.unit = LengthUnit::Millimeters;
+    let mut reports = Vec::new();
+
+    if preset == "bracket_smooth" {
+        // Upgrades Sculta's bench/csg/bracket_agent.sculta with a smooth k=10mm structural fillet (Sculta #778)
+        let slate = PbrMaterial::validated([0.24, 0.52, 0.86, 1.0], 0.62, 0.28)?;
+        let base = SdfNode::Translate {
+            inner: Box::new(SdfNode::RoundedBox {
+                half_extents: Vec3::xyz(58.0, 38.0, 2.0),
+                radius: 1.0,
+                mat: slate,
+            }),
+            offset: Vec3::xyz(0.0, 0.0, 3.0),
+        };
+        let wall = SdfNode::Translate {
+            inner: Box::new(SdfNode::RoundedBox {
+                half_extents: Vec3::xyz(2.5, 38.0, 29.0),
+                radius: 1.0,
+                mat: slate,
+            }),
+            offset: Vec3::xyz(-56.5, 0.0, 30.0),
+        };
+        let mut body = SdfNode::SmoothUnion {
+            lhs: Box::new(base),
+            rhs: Box::new(wall),
+            k: 10.0,
+        };
+        // Central pocket & mounting holes
+        let pocket = SdfNode::Translate {
+            inner: Box::new(SdfNode::RoundedBox {
+                half_extents: Vec3::xyz(26.0, 16.0, 3.0),
+                radius: 2.0,
+                mat: slate,
+            }),
+            offset: Vec3::xyz(14.0, 0.0, 5.5),
+        };
+        body = SdfNode::Subtract {
+            lhs: Box::new(body),
+            rhs: Box::new(pocket),
+        };
+        let hole_coords = [
+            Vec3::xyz(-25.0, -26.0, 3.0),
+            Vec3::xyz(5.0, -26.0, 3.0),
+            Vec3::xyz(35.0, -26.0, 3.0),
+            Vec3::xyz(-25.0, 26.0, 3.0),
+            Vec3::xyz(5.0, 26.0, 3.0),
+            Vec3::xyz(35.0, 26.0, 3.0),
+        ];
+        let mut hi = 0;
+        while hi < hole_coords.len() {
+            let bore = SdfNode::Translate {
+                inner: Box::new(SdfNode::Cylinder {
+                    radius: 4.2,
+                    half_height: 14.0,
+                    axis: Axis3::Z,
+                    mat: slate,
+                }),
+                offset: hole_coords[hi],
+            };
+            body = SdfNode::Subtract { lhs: Box::new(body), rhs: Box::new(bore) };
+            hi += 1;
+        }
+        let inv = scene.upsert_part("bracket", Vec::new(), body)?;
+        reports.push(("bracket".to_string(), inv));
+    } else if preset == "issue_802_sphere_cyl" {
+        // Exact Sculta Issue #802 failure case: equal-radius sphere cut on cylinder axis
+        let ti = PbrMaterial::validated([0.78, 0.45, 0.22, 1.0], 0.58, 0.30)?;
+        let cyl = SdfNode::Cylinder {
+            radius: 24.0,
+            half_height: 35.0,
+            axis: Axis3::Z,
+            mat: ti,
+        };
+        let sph = SdfNode::Translate {
+            inner: Box::new(SdfNode::Sphere { radius: 24.0, mat: ti }),
+            offset: Vec3::xyz(0.0, 0.0, 35.0),
+        };
+        let cut = SdfNode::Subtract { lhs: Box::new(cyl), rhs: Box::new(sph) };
+        let inv = scene.upsert_part("torture_802", Vec::new(), cut)?;
+        reports.push(("torture_802".to_string(), inv));
+    } else if preset == "gyroid_exchanger" {
+        // Aerospace TPMS Gyroid Heat Exchanger core (impossible in Sculta PolyMesh)
+        let inconel = PbrMaterial::validated([0.32, 0.75, 0.66, 1.0], 0.70, 0.26)?;
+        let core = SdfNode::Gyroid {
+            frequency: 0.20,
+            half_thickness: 1.5,
+            bounds: Vec3::xyz(24.0, 24.0, 24.0),
+            mat: inconel,
+        };
+        let inv = scene.upsert_part("gyroid_core", Vec::new(), core)?;
+        reports.push(("gyroid_core".to_string(), inv));
+    } else {
+        return Err(format!("Unknown preset '{}'", preset));
+    }
+
+    Ok(reports)
+}

@@ -1,0 +1,12 @@
+module(
+    name = "veltrix",
+    version = "0.0.1",
+)
+
+bazel_dep(name = "rules_shell", version = "0.3.0")
+
+# Link against local or git checkout of https://github.com/anthropics/rattle (commit 3237c14+)
+local_path_override(
+    module_name = "rattle",
+    path = "../rattle/rattle",
+)

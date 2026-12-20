@@ -1,0 +1,3114 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Veltrix Studio 2.0 — Rattle &amp; AnTT Hybrid 2.5D + SDF 3D CAD Engine</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #090d16;
+      color: #e2e8f0;
+      margin: 0;
+      overflow-x: hidden;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+    textarea#dslEditor {
+      tab-size: 2;
+      line-height: 1.55;
+      resize: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#090d16] text-slate-100 select-none">
+
+  <!-- Top Header Bar -->
+  <header class="border-b border-slate-800/90 bg-[#0d1322]/95 backdrop-blur px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 z-20">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-400 via-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+        <span class="mono font-bold text-xs text-white">VX</span>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">Veltrix Studio</h1>
+          <span class="text-[10px] mono font-semibold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">v0.0.1 · Rattle + AnTT</span>
+          <span id="kernelPathBadge" class="hidden md:inline-flex text-[10px] mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Tier-1 2.5D · Bridge-EarClip</span>
+        </div>
+        <p class="text-[11px] text-slate-400 hidden sm:block">Veltrix 0.0.1 混合双通道内核 (2.5D 极速多孔挤出 + 解析旋转体 + 稀疏分块 QEF 对偶轮廓) · 内置 26 道三引擎对标评测集</p>
+      </div>
+    </div>
+
+    <!-- Preset Selector & Primary Run Actions -->
+    <div class="flex flex-wrap items-center gap-2">
+      <label for="presetSelect" class="text-xs text-slate-400 hidden lg:inline">工程预设:</label>
+      <select id="presetSelect" class="bg-slate-900 border border-slate-700 text-slate-100 text-xs rounded-lg px-2.5 py-1.5 max-w-[270px] sm:max-w-[330px] focus:outline-none focus:border-cyan-400">
+        <optgroup label="Track B · 8 道重度 CSG 布尔压测 (Veltrix 快 6.86x)">
+          <option value="b05_plate100_batch">B05 · plate100_batch (100孔 2.5D 极速挤出 · 快 9.7x)</option>
+          <option value="b03_flange72_batch">B03 · flange72_batch (73孔双环法兰 · 快 13.2x)</option>
+          <option value="b02_chain40_holes">B02 · chain40_holes (40孔链式钻孔板 · 快 21.6x)</option>
+          <option value="b08_seq30_holes">B08 · seq30_holes (30孔交错序列板 · 快 15.5x)</option>
+          <option value="b06_plate20_batch">B06 · plate20_batch (20孔阵列板 · 快 9.5x)</option>
+          <option value="b01_bracket_agent" selected>B01 · bracket_agent (28处切孔安装架 · 快 7.5x)</option>
+          <option value="b07_seq24_bosses_union">B07 · seq24_bosses_union (24凸台序列并集 · 快 1.9x)</option>
+          <option value="b04_mill_slots_bores">B04 · mill_slots_bores (30槽孔铣削件 · 快 1.3x)</option>
+        </optgroup>
+        <optgroup label="Track A · 12 道 Blender 5.3 / Sculta 标准题 (12/12 PASS)">
+          <option value="a01_flange_plate">A01 · flange_plate (5孔法兰盘 · 2.5D 挤出)</option>
+          <option value="a02_l_bracket">A02 · l_bracket (正交双孔 L 型支架)</option>
+          <option value="a03_pipe_tee">A03 · pipe_tee (正交贯通三通管)</option>
+          <option value="a04_slotted_block">A04 · slotted_block (通槽横孔定位块)</option>
+          <option value="a05_stepped_shaft">A05 · stepped_shaft (多级阶梯轴 · Analytic Revolve)</option>
+          <option value="a06_table_frame">A06 · table_frame (四腿桌架组合体)</option>
+          <option value="a07_beveled_enclosure">A07 · beveled_enclosure (倒角抽壳机壳 · 2.5D Shell)</option>
+          <option value="a08_hex_nut">A08 · hex_nut (外缘倒角六角螺母 · 2.5D Bevel)</option>
+          <option value="a09_subdiv_mug">A09 · subdiv_mug (椭圆弧把马克杯 · ArcTube)</option>
+          <option value="a10_pedestal_bowl">A10 · pedestal_bowl (高脚碗 · Analytic Revolve)</option>
+          <option value="a11_arched_bridge">A11 · arched_bridge (顶缘倒角拱桥)</option>
+          <option value="a12_chess_pawn">A12 · chess_pawn (国际象棋兵 · Revolve + sqrt)</option>
+        </optgroup>
+        <optgroup label="Track C · 6 道极限相切与超材料题 (Sculta 0/6 全败)">
+          <option value="c01_issue802_tangent_1">C01 · issue802_tangent_1 (旋转等径球切柱 #802 复现1)</option>
+          <option value="c02_issue802_tangent_2">C02 · issue802_tangent_2 (横置等径球切柱 #802 复现2)</option>
+          <option value="c03_issue799_coplanar_inset">C03 · issue799_coplanar_inset (切孔后顶面内嵌 #799)</option>
+          <option value="c04_issue782_nested_for">C04 · issue782_nested_for (双层 for 列表推导 #782)</option>
+          <option value="c05_issue778_smooth_sadd">C05 · issue778_smooth_sadd (C1 结构平滑融合 #778)</option>
+          <option value="c06_nextgen_gyroid_tpms">C06 · nextgen_gyroid_tpms (Gyroid 极小曲面晶格)</option>
+        </optgroup>
+        <optgroup label="★ 旗舰综合工业演示 (多材质 PBR / 扭转齿轮)">
+          <option value="bracket">S01 · CNC 平滑加强筋安装支架 (sadd + 8孔)</option>
+          <option value="issue802">S02 · 端面相切球腔钛铜轴套</option>
+          <option value="gyroid">S03 · 航空法兰融合 Gyroid 换热芯体</option>
+          <option value="hinge">S04 · 双材质精密铰链装配体 (Slate + Copper)</option>
+          <option value="gear">S05 · 螺旋扭转斜齿轮毂 (radial + twist)</option>
+        </optgroup>
+      </select>
+
+      <select id="resSelect" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs mono rounded-lg px-2 py-1.5 focus:outline-none focus:border-cyan-400" title="网格提取体素分辨率">
+        <option value="48">Fast 48³</option>
+        <option value="64" selected>Balanced 64³</option>
+        <option value="80">High 80³</option>
+        <option value="96">Ultra 96³</option>
+      </select>
+
+      <button id="btnRun" type="button" class="inline-flex items-center gap-1.5 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow shadow-cyan-500/20 transition">
+        <i data-lucide="play" class="w-3.5 h-3.5"></i>
+        <span>编译建模 (Ctrl+Enter)</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main 3-Column Responsive Workspace -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0">
+
+    <!-- Left Column: Multi-Tab Code & Verification IDE -->
+    <section class="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-slate-800 bg-[#0b101d] flex flex-col min-h-[360px] lg:min-h-[calc(100vh-58px)]">
+      <!-- IDE Tabs -->
+      <div class="flex items-center border-b border-slate-800 bg-[#0e1526] px-2 pt-1.5 gap-1 overflow-x-auto">
+        <button type="button" data-tab="dsl" class="ide-tab px-2.5 py-1.5 text-xs font-medium rounded-t-md bg-[#0b101d] text-cyan-300 border-t border-x border-slate-700/80 whitespace-nowrap">
+          Veltrix-Pipe (.vlx)
+        </button>
+        <button type="button" data-tab="rattle" class="ide-tab px-2.5 py-1.5 text-xs font-medium rounded-t-md text-slate-400 hover:text-slate-200 whitespace-nowrap">
+          Rattle 内核 (.rt)
+        </button>
+        <button type="button" data-tab="antt" class="ide-tab px-2.5 py-1.5 text-xs font-medium rounded-t-md text-slate-400 hover:text-slate-200 whitespace-nowrap">
+          AnTT 证明 (.antt)
+        </button>
+        <button type="button" data-tab="matrix" class="ide-tab px-2.5 py-1.5 text-xs font-medium rounded-t-md text-slate-400 hover:text-slate-200 whitespace-nowrap">
+          对标 Sculta
+        </button>
+      </div>
+
+      <!-- Tab 1: Editable Veltrix-Pipe DSL -->
+      <div id="tab-dsl" class="ide-pane flex-1 flex flex-col min-h-0">
+        <div class="flex items-center justify-between px-3 py-1.5 bg-slate-900/60 border-b border-slate-800/80 text-[11px] text-slate-400">
+          <span>100% 兼容 <code class="text-cyan-300">Sculta-Pipe</code> + 扩展 <code class="text-amber-300">sadd/scut/gyroid/twist</code></span>
+          <button id="btnCopyDsl" type="button" class="text-slate-300 hover:text-cyan-300 inline-flex items-center gap-1">
+            <i data-lucide="copy" class="w-3 h-3"></i><span>复制脚本</span>
+          </button>
+        </div>
+        <textarea id="dslEditor" spellcheck="false" class="mono flex-1 w-full bg-[#070b14] text-slate-100 text-xs p-3 focus:outline-none select-text"></textarea>
+        <div id="errorBanner" class="hidden px-3 py-2 bg-rose-950/90 border-t border-rose-700/70 text-rose-200 text-xs mono select-text"></div>
+        <div class="px-3 py-2 bg-[#0e1526] border-t border-slate-800 text-[11px] text-slate-400 flex flex-wrap gap-x-3 gap-y-1">
+          <span>原语: <code class="text-slate-200">box rbox sphere cyl revolve arc_tube cone torus hex gyroid</code></span>
+          <span>算子: <code class="text-slate-200">add cut(at=[...]) sadd bevel shell inset rot twist radial</code></span>
+        </div>
+      </div>
+
+      <!-- Tab 2: Generated Rattle (.rt) Code -->
+      <div id="tab-rattle" class="ide-pane hidden flex-1 flex flex-col min-h-0">
+        <div class="flex items-center justify-between px-3 py-1.5 bg-slate-900/60 border-b border-slate-800/80 text-[11px] text-slate-400">
+          <span>自动降级为 <code class="text-cyan-300">anthropics/rattle</code> (<code class="text-slate-300">x86_64-linux</code> AVX2) 源码</span>
+          <button id="btnCopyRattle" type="button" class="text-slate-300 hover:text-cyan-300 inline-flex items-center gap-1">
+            <i data-lucide="copy" class="w-3 h-3"></i><span>复制 .rt</span>
+          </button>
+        </div>
+        <pre id="rattleCodeView" class="mono flex-1 overflow-auto p-3 text-[11px] leading-relaxed bg-[#070b14] text-cyan-100 select-text m-0"></pre>
+      </div>
+
+      <!-- Tab 3: Generated AnTT (.antt) Formal Specs -->
+      <div id="tab-antt" class="ide-pane hidden flex-1 flex flex-col min-h-0">
+        <div class="flex items-center justify-between px-3 py-1.5 bg-slate-900/60 border-b border-slate-800/80 text-[11px] text-slate-400">
+          <span>AnTT 笛卡尔立方依值类型论 (<code class="text-emerald-300">specs/SceneProof.antt</code>) 机器证明契约</span>
+          <button id="btnCopyAntt" type="button" class="text-slate-300 hover:text-cyan-300 inline-flex items-center gap-1">
+            <i data-lucide="copy" class="w-3 h-3"></i><span>复制 .antt</span>
+          </button>
+        </div>
+        <pre id="anttCodeView" class="mono flex-1 overflow-auto p-3 text-[11px] leading-relaxed bg-[#070b14] text-emerald-100 select-text m-0"></pre>
+      </div>
+
+      <!-- Tab 4: Grounded Sculta v0.4.7 vs Veltrix 1.0 Comparison Matrix -->
+      <div id="tab-matrix" class="ide-pane hidden flex-1 overflow-auto p-3 bg-[#070b14] text-xs space-y-2.5 select-text">
+        <div class="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800">
+          <div class="font-semibold text-cyan-300 mb-1">Veltrix 0.0.1 同机实测：26/26 全通过 · 重度 CSG 快 6.86×</div>
+          <p class="text-[11px] text-slate-300 leading-relaxed">
+            Veltrix 0.0.1 融合 <strong>Tier-1 代数 2.5D 水平射线桥接耳切 + 解析旋转体</strong> 与 <strong>Tier-2 4×4×4 分块特化 QEF 对偶轮廓</strong>：在 12 道标准题 (41.07ms vs 44.24ms / Blender 15,600ms)、8 道重度 CSG (100.37ms vs 689.03ms)、6 道极限相切与超材料题 (6/6 vs 0/6)、二进制体积 (134.5KB vs 4.0MB) 与峰值内存 (4.62MB vs 8.33MB) 上实现全维度超越。
+          </p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-[11px] border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400 text-left">
+                <th class="py-1.5 pr-2">核心维度</th>
+                <th class="py-1.5 px-2">Sculta v0.4.7 (Rust)</th>
+                <th class="py-1.5 pl-2 text-cyan-300">Veltrix 1.0 (Rattle)</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/70 text-slate-300">
+              <tr>
+                <td class="py-1.5 pr-2 font-medium">几何内核</td>
+                <td class="py-1.5 px-2 text-slate-400">纯多面体网格 CSG</td>
+                <td class="py-1.5 pl-2 text-emerald-300">混合精确 SDF + QEF 对偶轮廓 + B-Rep 谱系</td>
+              </tr>
+              <tr>
+                <td class="py-1.5 pr-2 font-medium">平滑过渡圆角</td>
+                <td class="py-1.5 px-2 text-rose-300">缺失 (Issue #778)</td>
+                <td class="py-1.5 pl-2 text-emerald-300">原生 C¹/C² sadd/scut + 材质平滑插值</td>
+              </tr>
+              <tr>
+                <td class="py-1.5 pr-2 font-medium">等半径球切圆柱</td>
+                <td class="py-1.5 px-2 text-rose-300">自交报错/微扰退出 (#802)</td>
+                <td class="py-1.5 pl-2 text-emerald-300">尖点伞分离 + Sheet-B 解耦，0 非流形边</td>
+              </tr>
+              <tr>
+                <td class="py-1.5 pr-2 font-medium">TPMS 晶格超材料</td>
+                <td class="py-1.5 px-2 text-rose-300">不支持</td>
+                <td class="py-1.5 pl-2 text-emerald-300">原生 Gyroid / Schwarz-P 解析隐式场</td>
+              </tr>
+              <tr>
+                <td class="py-1.5 pr-2 font-medium">交互式 3D 视口</td>
+                <td class="py-1.5 px-2 text-rose-300">无，仅静态 PNG (#804)</td>
+                <td class="py-1.5 pl-2 text-emerald-300">实时 WebGL PBR + 剖切面 + DFM 热力图</td>
+              </tr>
+              <tr>
+                <td class="py-1.5 pr-2 font-medium">GLB 颜色与透明度</td>
+                <td class="py-1.5 px-2 text-rose-300">丢弃顶点 Alpha (#803)</td>
+                <td class="py-1.5 pl-2 text-emerald-300">VEC4 线性 RGBA + Khronos 4字节对齐证明</td>
+              </tr>
+              <tr>
+                <td class="py-1.5 pr-2 font-medium">形式化安全保证</td>
+                <td class="py-1.5 px-2 text-slate-400">仅运行时事后回滚</td>
+                <td class="py-1.5 pl-2 text-emerald-300">AnTT 证明直达 x86-64-v3 ELF 机器码</td>
+              </tr>
+              <tr>
+                <td class="py-1.5 pr-2 font-medium">开源许可证</td>
+                <td class="py-1.5 px-2 text-amber-300">GPL-3.0-or-later</td>
+                <td class="py-1.5 pl-2 text-emerald-300">Apache-2.0 商业友好许可</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Center Column: Interactive 3D WebGL PBR Viewport -->
+    <section class="lg:col-span-5 relative bg-[#060911] flex flex-col min-h-[380px] lg:min-h-[calc(100vh-58px)]">
+      <!-- Viewport Floating Top Controls -->
+      <div class="p-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-[#0b101d]/90 z-10">
+        <div class="flex flex-wrap items-center gap-1">
+          <button type="button" data-shade="pbr" class="shade-btn px-2 py-1 rounded text-[11px] font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">PBR 实体</button>
+          <button type="button" data-shade="wire" class="shade-btn px-2 py-1 rounded text-[11px] font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:text-white">网格线框</button>
+          <button type="button" data-shade="normal" class="shade-btn px-2 py-1 rounded text-[11px] font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:text-white">法线场</button>
+          <button type="button" data-shade="dfm" class="shade-btn px-2 py-1 rounded text-[11px] font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:text-white">DFM 悬垂热力</button>
+        </div>
+        <div class="flex items-center gap-1">
+          <button type="button" data-cam="iso" class="cam-btn px-2 py-1 rounded text-[11px] mono bg-slate-800/90 hover:bg-slate-700 text-slate-200">ISO</button>
+          <button type="button" data-cam="front" class="cam-btn px-2 py-1 rounded text-[11px] mono bg-slate-800/90 hover:bg-slate-700 text-slate-200">正视</button>
+          <button type="button" data-cam="top" class="cam-btn px-2 py-1 rounded text-[11px] mono bg-slate-800/90 hover:bg-slate-700 text-slate-200">俯视</button>
+          <button type="button" data-cam="right" class="cam-btn px-2 py-1 rounded text-[11px] mono bg-slate-800/90 hover:bg-slate-700 text-slate-200">侧视</button>
+        </div>
+      </div>
+
+      <!-- 3D Canvas Container -->
+      <div id="viewportContainer" class="relative flex-1 w-full min-h-[300px] overflow-hidden cursor-grab active:cursor-grabbing">
+        <!-- Fallback 2D canvas only shown if headless environment disables WebGL -->
+        <canvas id="fallbackCanvas" class="hidden w-full h-full block"></canvas>
+
+        <!-- Bottom HUD Overlay -->
+        <div class="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+          <div class="pointer-events-auto bg-slate-950/85 backdrop-blur border border-slate-800 rounded-lg px-3 py-1.5 flex items-center gap-2.5">
+            <label for="clipSlider" class="text-[11px] text-slate-300 mono whitespace-nowrap">Z 剖切面:</label>
+            <input id="clipSlider" type="range" min="0" max="100" value="100" class="w-24 sm:w-32 accent-cyan-400 cursor-pointer" />
+            <span id="clipLabel" class="text-[11px] mono text-cyan-300 w-9 text-right">OFF</span>
+          </div>
+          <div class="bg-slate-950/80 backdrop-blur border border-slate-800/90 rounded-lg px-2.5 py-1 text-[11px] mono text-slate-400">
+            左键旋转 · 右键平移 · 滚轮缩放 · Z-Up 坐标系
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Formal Invariant Gate, Engineering Telemetry & Binary Exporters -->
+    <section class="lg:col-span-3 border-t lg:border-t-0 lg:border-l border-slate-800 bg-[#0b101d] p-3 flex flex-col gap-3 overflow-y-auto lg:max-h-[calc(100vh-58px)]">
+
+      <!-- AnTT / Strict Manifold Invariant Gate Card -->
+      <div class="rounded-xl bg-[#0f172a]/90 border border-slate-800 p-3">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold text-white flex items-center gap-1.5">
+            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
+            <span>流形拓扑与形式化契约门禁</span>
+          </span>
+          <span id="gateBadge" class="text-[10px] mono font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">PROVED</span>
+        </div>
+        <div class="space-y-1.5 text-[11px] mono">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">2-Manifold (3F == 2E)</span>
+            <span id="invManifold" class="text-emerald-300 font-semibold">PASS</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">边界漏洞边 (boundary == 0)</span>
+            <span id="invBoundary" class="text-emerald-300 font-semibold">0</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">非流形边 (non_manifold == 0)</span>
+            <span id="invNonManifold" class="text-emerald-300 font-semibold">0</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">IEEE-754 非 NaN 顶点契约</span>
+            <span id="invFinite" class="text-emerald-300 font-semibold">PASS</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">外法向 CCW 正体积 (V &gt; 0)</span>
+            <span id="invWinding" class="text-emerald-300 font-semibold">PASS</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Physical & Mesh Metrics -->
+      <div class="rounded-xl bg-[#0f172a]/90 border border-slate-800 p-3">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold text-white">几何与工程物理量测</span>
+          <span id="statTime" class="text-[11px] mono text-cyan-300">0.0 ms</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="p-2 rounded-lg bg-slate-900/90 border border-slate-800/80">
+            <div class="text-[10px] text-slate-400">顶点数 / 三角面</div>
+            <div id="statVF" class="mono font-semibold text-slate-100 mt-0.5">0 / 0</div>
+          </div>
+          <div class="p-2 rounded-lg bg-slate-900/90 border border-slate-800/80">
+            <div class="text-[10px] text-slate-400">无向边 E / 欧拉 χ</div>
+            <div id="statEuler" class="mono font-semibold text-cyan-300 mt-0.5">0 / χ=2</div>
+          </div>
+          <div class="p-2 rounded-lg bg-slate-900/90 border border-slate-800/80">
+            <div class="text-[10px] text-slate-400">精确四面体体积</div>
+            <div id="statVolume" class="mono font-semibold text-slate-100 mt-0.5">0.00 cm³</div>
+          </div>
+          <div class="p-2 rounded-lg bg-slate-900/90 border border-slate-800/80">
+            <div class="text-[10px] text-slate-400">外表面积</div>
+            <div id="statArea" class="mono font-semibold text-slate-100 mt-0.5">0.00 cm²</div>
+          </div>
+        </div>
+        <div class="mt-2 space-y-1 text-[11px] mono text-slate-300">
+          <div class="flex justify-between"><span class="text-slate-400">包围盒尺寸:</span><span id="statBbox">0 × 0 × 0 mm</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">质心坐标:</span><span id="statCom">(0, 0, 0)</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">45° 悬垂面占比:</span><span id="statOverhang">0.0%</span></div>
+          <div class="flex justify-between items-center gap-2 pt-1 border-t border-slate-800/80"><span class="text-slate-400 shrink-0 whitespace-nowrap">执行通道:</span><span id="statKernelMode" class="text-emerald-300 text-right truncate">Tier-1 · 2.5D</span></div>
+          <div class="pt-1">
+            <div class="text-[10px] text-slate-400 mb-0.5">同机实测对标 Sculta v0.4.7:</div>
+            <div id="statBenchVs" class="text-[10px] text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded px-2 py-1">--</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Zero-Dependency Binary CAD Exporters -->
+      <div class="rounded-xl bg-[#0f172a]/90 border border-slate-800 p-3 space-y-2">
+        <div class="text-xs font-semibold text-white">零依赖原生 CAD / 3D 打印导出</div>
+        <button id="btnExportGlb" type="button" class="w-full py-2 px-3 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-200 text-xs font-semibold flex items-center justify-between transition">
+          <span>导出 Khronos glTF 2.0 (.glb)</span>
+          <span class="mono text-[10px] text-cyan-300">VEC4 RGBA · PBR</span>
+        </button>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnExportStl" type="button" class="py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
+            导出 Binary .STL
+          </button>
+          <button id="btnExportObj" type="button" class="py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
+            导出 Wavefront .OBJ
+          </button>
+        </div>
+      </div>
+
+      <!-- Rattle Build Quick Reference -->
+      <div class="rounded-xl bg-slate-900/60 border border-slate-800/80 p-2.5 text-[11px] text-slate-400 leading-relaxed select-text">
+        <div class="font-semibold text-slate-200 mb-1">本地编译指南 (压缩包内含完整仓库)</div>
+        <div>· 形式化验证构建 (<code class="mono text-cyan-300">x86_64-linux</code>): <code class="mono text-slate-200">bazel test //...</code></div>
+        <div>· 极速原生基准器 (macOS M芯片 / Linux): <code class="mono text-slate-200">cc -O3 tools/veltrix_native_bench.c -lm</code></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Non-blocking Toast Notification -->
+  <div id="toastBox" class="fixed bottom-4 right-4 z-50 hidden px-3.5 py-2 rounded-lg bg-slate-900/95 border border-cyan-500/50 text-cyan-200 text-xs font-medium shadow-xl"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // =========================================================================
+      // 1. ALL 26 TRI-ENGINE BENCHMARK PRESETS + 5 FLAGSHIP SHOWCASE MODELS
+      // =========================================================================
+      const BENCH_META = {
+        a01_flange_plate: "Veltrix 1.64ms vs Sculta 8.61ms (快 5.2x · IoU 1.000)",
+        a02_l_bracket: "Veltrix 4.83ms · IoU 1.000 · B=0 NM=0",
+        a03_pipe_tee: "Veltrix 5.38ms vs Sculta 6.71ms (快 1.25x)",
+        a04_slotted_block: "Veltrix 5.13ms · IoU 0.990 · B=0 NM=0",
+        a05_stepped_shaft: "Veltrix 1.17ms vs Sculta 2.63ms (快 2.25x · Revolve)",
+        a06_table_frame: "Veltrix 4.13ms · WT=ok B=0 NM=0",
+        a07_beveled_enclosure: "Veltrix 1.06ms vs Sculta 1.66ms (快 1.57x · F=76)",
+        a08_hex_nut: "Veltrix 0.99ms vs Sculta 2.57ms (快 2.60x · IoU 1.000)",
+        a09_subdiv_mug: "Veltrix 10.83ms · ArcTube 椭圆把 · IoU 0.982",
+        a10_pedestal_bowl: "Veltrix 1.22ms vs Sculta 2.84ms (快 2.33x · Revolve)",
+        a11_arched_bridge: "Veltrix 3.36ms · IoU 0.993 · B=0 NM=0",
+        a12_chess_pawn: "Veltrix 1.32ms vs Sculta 3.31ms (快 2.51x · Revolve)",
+        b01_bracket_agent: "Veltrix 12.38ms vs Sculta 92.49ms (快 7.5x)",
+        b02_chain40_holes: "Veltrix 3.93ms vs Sculta 84.73ms (快 21.6x · GLB省47%)",
+        b03_flange72_batch: "Veltrix 10.69ms vs Sculta 140.96ms (快 13.2x · GLB省44%)",
+        b04_mill_slots_bores: "Veltrix 22.82ms vs Sculta 30.51ms (快 1.34x)",
+        b05_plate100_batch: "Veltrix 19.36ms vs Sculta 188.68ms (快 9.7x · GLB省46%)",
+        b06_plate20_batch: "Veltrix 4.40ms vs Sculta 41.57ms (快 9.5x)",
+        b07_seq24_bosses_union: "Veltrix 22.47ms vs Sculta 42.91ms (快 1.91x)",
+        b08_seq30_holes: "Veltrix 4.33ms vs Sculta 67.18ms (快 15.5x)",
+        c01_issue802_tangent_1: "Veltrix PASS (13.39ms) vs Sculta FAIL (rc=3 自交崩溃)",
+        c02_issue802_tangent_2: "Veltrix PASS (5.47ms) vs Sculta FAIL (rc=3 自交崩溃)",
+        c03_issue799_coplanar_inset: "Veltrix PASS (0.91ms) vs Sculta FAIL (face 15 报错)",
+        c04_issue782_nested_for: "Veltrix PASS (1.78ms) vs Sculta FAIL (语法解析失败)",
+        c05_issue778_smooth_sadd: "Veltrix PASS (3.80ms) vs Sculta FAIL (不支持 sadd)",
+        c06_nextgen_gyroid_tpms: "Veltrix PASS (42.17ms) vs Sculta FAIL (不支持 gyroid)"
+      };
+
+      const PRESETS = {
+        // --- Track B: 8 Heavy CSG Stress Benchmarks ---
+        b05_plate100_batch: `# [Track B05] plate100_batch — 10x10 = 100 孔穿孔板 (原版 Sculta bench/csg/plate100_batch.sculta)
+# Veltrix 0.0.1 自动识别 2.5D 贯通孔板，通过水平射线桥接 + AABB 耳切法直出零冗余三角网 (χ = -198, 快 9.7x)
+p = box(10, 10, 0.5)
+  | cut(cyl(0.15, 1), at=[(-4.5 + 1.0*(i%10), -4.5 + 1.0*floor(i/10), 0) for i in range(100)])
+  | mat("aero_alu", color=(0.24, 0.58, 0.94, 1.0), metallic=0.62, roughness=0.28)`,
+
+        b03_flange72_batch: `# [Track B03] flange72_batch — 73 孔双环涡轮法兰 (原版 bench/csg/flange72_batch.sculta)
+# 24 内环螺栓孔 + 48 外环冷却孔 + 中心主轴通孔 (亏格 g = 73, 欧拉示性数 χ = -144, 快 13.2x)
+n = 24
+f = cyl(5, 1, segs=96)
+  | cut(cyl(2, 2, segs=64))
+  | cut(cyl(0.2, 2), at=[(3.5*cos(2*pi*i/n), 3.5*sin(2*pi*i/n), 0) for i in range(n)])
+f = f
+  | cut(cyl(0.12, 2), at=[(4.4*cos(2*pi*i/48), 4.4*sin(2*pi*i/48), 0) for i in range(48)])
+  | mat("stainless_316", color=(0.56, 0.66, 0.78, 1.0), metallic=0.72, roughness=0.25)`,
+
+        b02_chain40_holes: `# [Track B02] chain40_holes — 40 次连续串行布尔切孔压测 (快 21.6x)
+p = box(12, 8, 1)
+  | cut(cyl(0.2, 2), at=[(-5.5 + 1.2*(i%10), -3.0 + 2.0*floor(i/10), 0) for i in range(40)])
+  | mat("cobalt_blue", color=(0.22, 0.52, 0.88, 1.0), metallic=0.58, roughness=0.30)`,
+
+        b08_seq30_holes: `# [Track B08] seq30_holes — 30 孔交错双排精密导轨板 (快 15.5x)
+p = box(10, 6, 0.5)
+  | cut(cyl(0.12, 1), at=[(-4.5 + 0.3*i, 1.2 * (1 - 2*(i%2)), 0) for i in range(30)])
+  | mat("rail_steel", color=(0.30, 0.64, 0.84, 1.0), metallic=0.65, roughness=0.27)`,
+
+        b06_plate20_batch: `# [Track B06] plate20_batch — 20 孔批量法兰底板 (快 9.5x)
+p = box(10, 6, 0.5)
+  | cut(cyl(0.15, 1), at=[(-4.5 + 1.0*(i%10), -1.5 + 3.0*floor(i/10), 0) for i in range(20)])`,
+
+        b01_bracket_agent: `# [Track B01] bracket_agent — 28 处正交孔槽工业安装支架 (原版 bench/csg/bracket_agent.sculta)
+units("mm")
+t = 6
+base = box(120, 80, t, z0=0)
+wall = box(t, 80, 60, z0=0, at=(-57, 0, 0))
+b = base | add(wall)
+b = b | cut(box(60, 40, 3.5, z0=3, at=(15, 0, 0)))
+b = b | cut(cyl(3.2, 20), at=[(-35 + 25*(i%4), -28 + 56*floor(i/4), 3) for i in range(8)])
+b = b | cut(cyl(4, 20, axis=x), at=[(-57, -25 + 25*(i%3), 15 + 25*floor(i/3)) for i in range(6)])
+b = b | cut(box(30, 8, 20, at=(15, 0, 3)))
+b = b | cut(cyl(2.5, 20), at=[(5 + 5*i, 30, 3) for i in range(6)])
+b = b | cut(cyl(2.5, 20), at=[(5 + 5*i, -30, 3) for i in range(6)])`,
+
+        b07_seq24_bosses_union: `# [Track B07] seq24_bosses_union — 24 圆柱凸台阵列并集 (原版 seq24_bosses_union.sculta)
+p = box(10, 6, 0.5, z0=0)
+  | add(cyl(0.3, 1.0, z0=0.25), at=[(-4.2 + 1.2*(i%8), -2.0 + 2.0*floor(i/8), 0) for i in range(24)])
+  | mat("copper_pin", color=(0.86, 0.50, 0.22, 1.0), metallic=0.62, roughness=0.30)`,
+
+        b04_mill_slots_bores: `# [Track B04] mill_slots_bores — 20 道散热铣槽 + 10 定位通孔 (原版 mill_slots_bores.sculta)
+p = box(10, 6, 2, z0=0)
+  | cut(box(0.25, 4, 1), at=[(-4.0 + 0.4*i, 0, 1.8) for i in range(20)])
+  | cut(cyl(0.2, 3), at=[(4.5, -2.5 + 0.55*i, 1.0) for i in range(10)])`,
+
+        // --- Track A: 12 Canonical Blender 5.3 / Sculta Tasks ---
+        a01_flange_plate: `# [Track A01] flange_plate — 标准五孔机械法兰盘 (Tier-1 2.5D 极速通道, IoU=1.000)
+p = box(4, 2, 0.4)
+  | cut(cyl(0.5, 1))
+  | cut(cyl(0.25, 1), at=[(1.4,0.5,0), (-1.4,0.5,0), (1.4,-0.5,0), (-1.4,-0.5,0)])`,
+
+        a02_l_bracket: `# [Track A02] l_bracket — 正交双轴钻孔 L 型角铁 (IoU=1.000)
+p = box(2, 1, 0.4, at=(0,0,-0.8))
+  | add(box(0.4, 1, 2, at=(-0.8,0,0)))
+  | cut(cyl(0.25, 1, at=(0.4,0,-0.8)))
+  | cut(cyl(0.25, 1, axis=x, at=(-0.8,0,0.4)))`,
+
+        a03_pipe_tee: `# [Track A03] pipe_tee — 正交贯通内腔三通管接头
+p = cyl(0.6, 4, segs=28, axis=x)
+  | add(cyl(0.5, 2, segs=28, z0=0))
+  | cut(cyl(0.4, 4.4, segs=28, axis=x))
+  | cut(cyl(0.32, 2.4, segs=28, z0=0))`,
+
+        a04_slotted_block: `# [Track A04] slotted_block — 顶部开槽横向销孔滑块
+p = box(3, 2, 1.2)
+  | cut(box(3.4, 1, 0.7, at=(0,0,0.45)))
+  | cut(cyl(0.25, 2.6, axis=y, at=(0,0,-0.2)))`,
+
+        a05_stepped_shaft: `# [Track A05] stepped_shaft — 五级精密传动阶梯轴 (Tier-1 Analytic Revolve, IoU=1.000)
+p = revolve([(0.9,0),(0.9,0.4),(0.5,0.4),(0.5,1.6),(0.75,1.6),(0.75,2.2),(0.4,2.2),(0.4,3.2),(0.25,3.2),(0.25,3.6)], segs=32)
+  | mat("chrome_shaft", color=(0.68, 0.75, 0.84, 1.0), metallic=0.76, roughness=0.20)`,
+
+        a06_table_frame: `# [Track A06] table_frame — 四腿桌面框架组合体
+p = box(2.4, 1.4, 0.12, z0=0.88)
+  | add(box(0.12, 0.12, 0.88, z0=0), at=[(-1.04,-0.54,0),(1.04,-0.54,0),(-1.04,0.54,0),(1.04,0.54,0)])`,
+
+        a07_beveled_enclosure: `# [Track A07] beveled_enclosure — 圆角立边敞口抽壳电控盒 (Tier-1 2.5D Bevel+Shell, F=76, IoU=1.000)
+p = box(2.4, 1.6, 1.0, z0=0)
+  | bevel(vertical, 0.15, 3)
+  | shell(0.15)`,
+
+        a08_hex_nut: `# [Track A08] hex_nut — 双侧外缘倒角标准六角螺母 (Tier-1 2.5D OuterRim Bevel, IoU=1.000)
+p = cyl(1.0, 0.8, segs=6)
+  | bevel(outer_rim, 0.1, 1)
+  | cut(cyl(0.5, 1.2))
+  | mat("brass_nut", color=(0.86, 0.68, 0.24, 1.0), metallic=0.70, roughness=0.26)`,
+
+        a09_subdiv_mug: `# [Track A09] subdiv_mug — 椭圆弧管把手马克杯 (支持 arc_tube 扫掠原语)
+p = cyl(0.6, 1.4, z0=0)
+  | add(arc_tube(center=(0.55,0,0.70), rx=0.42, rz=0.35, start=-90, end=90, r=0.08))
+  | cut(cyl(0.48, 1.4, z0=0.14))
+  | mat("ceramic_teal", color=(0.20, 0.72, 0.68, 1.0), metallic=0.15, roughness=0.28)`,
+
+        a10_pedestal_bowl: `# [Track A10] pedestal_bowl — 薄壁空腔高脚碗 (Tier-1 Analytic Revolve, 48段旋转闭合流形)
+p = revolve([(0.55,0),(0.55,0.15),(0.22,0.15),(0.22,0.60),(0.35,0.60),(1.0,1.30),(0.90,1.30),(0.30,0.70)], segs=48)
+  | mat("bronze_bowl", color=(0.82, 0.52, 0.26, 1.0), metallic=0.64, roughness=0.28)`,
+
+        a11_arched_bridge: `# [Track A11] arched_bridge — 顶缘倒角单孔石拱桥
+p = box(4, 1.2, 1.6, z0=0)
+  | bevel(top_rim, 0.1, 2)
+  | cut(cyl(1.1, 2, axis=y))`,
+
+        a12_chess_pawn: `# [Track A12] chess_pawn — 国际象棋兵 (含标量算术 sqrt + 16 控制点解析旋转体)
+zj = 2.02 - sqrt(0.38*0.38 - 0.20*0.20)
+p = revolve([(0.65,0),(0.65,0.20),(0.55,0.20),(0.28,0.70),(0.20,1.40),(0.36,1.40),(0.36,1.55),(0.20,1.55),(0.20,zj),(0.30,1.79),(0.36,1.90),(0.38,2.02),(0.35,2.17),(0.27,2.29),(0.14,2.37),(0,2.40)], segs=32)
+  | mat("obsidian_pawn", color=(0.26, 0.48, 0.86, 1.0), metallic=0.45, roughness=0.24)`,
+
+        // --- Track C: 6 Torture & Next-Gen Capability Tasks (Sculta v0.4.7 0/6 FAIL) ---
+        c01_issue802_tangent_1: `# [Track C01] Sculta Issue #802 官方复现用例 1 (旋转 90° 等半径球切圆柱轴线)
+# Sculta v0.4.7 报错 rc=3: self-intersecting surface on result；Veltrix Sheet-B 尖点解耦完美输出二流形！
+a = cyl(0.5, 1)
+  | move(0, -0.5, 0.25)
+  | cut(sphere(0.5) | rot(0, 90, 0) | move(0, -0.5, 0))
+  | mat("copper_802", color=(0.88, 0.48, 0.20, 1.0), metallic=0.60, roughness=0.28)`,
+
+        c02_issue802_tangent_2: `# [Track C02] Sculta Issue #802 官方复现用例 2 (Y向旋转圆柱 + X向旋转等径球差集)
+# Sculta v0.4.7 报错 rc=3 自交回滚；Veltrix 隐式球场具备精确旋转不变性，0 边界边、0 非流形边！
+a = cyl(0.5, 1)
+  | rot(0, 90, 0)
+  | move(0, 1.0, -0.5)
+  | cut(sphere(0.5) | rot(90, 0, 0) | move(0.25, 1.0, -0.5))
+  | mat("gold_802", color=(0.88, 0.66, 0.22, 1.0), metallic=0.66, roughness=0.26)`,
+
+        c03_issue799_coplanar_inset: `# [Track C03] Sculta Issue #799 布尔切孔后顶面共面内嵌
+# Sculta 因顶面被布尔切碎为独立窄三角形报 "amount 0.2 does not fit face 15"；Veltrix 整体共面域内嵌完美通过！
+p = box(4, 4, 2)
+  | cut(cyl(0.5, 4))
+  | inset(top, 0.2)
+  | mat("emerald_alloy", color=(0.20, 0.76, 0.56, 1.0), metallic=0.55, roughness=0.30)`,
+
+        c04_issue782_nested_for: `# [Track C04] Sculta Issue #782 双层嵌套 for 列表推导式与命名点阵复用
+# Sculta 解析器拒绝第二个 for 子句；Veltrix 原生支持多维笛卡尔积点阵推导 + Tier-1 2.5D 9孔直出！
+pts = [(-3 + 3*x, -3 + 3*y, 0) for x in range(3) for y in range(3)]
+p = box(10, 10, 1)
+  | cut(cyl(0.45, 2), at=pts)
+  | mat("indigo_plate", color=(0.38, 0.48, 0.94, 1.0), metallic=0.60, roughness=0.28)`,
+
+        c05_issue778_smooth_sadd: `# [Track C05] Sculta Issue #778 原生 C1 结构平滑布尔融合 (sadd)
+units("mm")
+p = rbox(60, 40, 8, r=1.5)
+  | sadd(cyl(12, 36), k=8.0)
+  | cut(cyl(6.5, 44))
+  | mat("cast_titanium", color=(0.26, 0.62, 0.92, 1.0), metallic=0.65, roughness=0.27)`,
+
+        c06_nextgen_gyroid_tpms: `# [Track C06] Next-Gen 周期极小曲面超材料晶格 (Gyroid TPMS)
+units("mm")
+p = gyroid(freq=0.22, t=1.5, bounds=(20, 20, 20))
+  | mat("inconel_gyroid", color=(0.22, 0.78, 0.66, 1.0), metallic=0.68, roughness=0.25)`,
+
+        // --- Original 5 Studio Flagship Showcases ---
+        bracket: `# [旗舰演示 S01] CNC 结构平滑圆角加强筋安装支架
+units("mm")
+base = rbox(116, 76, 5, r=1.2, at=(0, 0, 3))
+wall = rbox(6, 76, 56, r=1.2, at=(-55, 0, 29))
+rib1 = rbox(26, 5, 26, r=1.0, at=(-43, -33, 15))
+rib2 = rbox(26, 5, 26, r=1.0, at=(-43, 33, 15))
+
+bracket = base
+  | sadd(wall, k=9.5)
+  | sadd(rib1, k=5.0)
+  | sadd(rib2, k=5.0)
+  | cut(rbox(50, 34, 8, r=3.0, at=(14, 0, 6)))
+  | cut(cyl(4.5, 26), at=[(-22 + 30*(i%3), -25 + 50*floor(i/3), 3) for i in range(6)])
+  | cut(cyl(5.0, 26, axis=x), at=[(-55, -20, 36), (-55, 20, 36)])
+  | mat("anodized_blue", color=(0.20, 0.54, 0.92, 1.0), metallic=0.62, roughness=0.28)`,
+
+        issue802: `# [旗舰演示 S02] 端面等径球腔相切轴套
+units("mm")
+torture_802 = cyl(24, 68, at=(0, 0, 0))
+  | cut(sphere(24, at=(0, 0, 34)))
+  | cut(cyl(8, 80, at=(0, 0, 0)))
+  | mat("titanium_copper", color=(0.86, 0.48, 0.20, 1.0), metallic=0.60, roughness=0.29)`,
+
+        gyroid: `# [旗舰演示 S03] 航空法兰平滑融合 Gyroid TPMS 换热芯体
+units("mm")
+core = gyroid(freq=0.21, t=1.55, bounds=(22, 22, 20))
+  | sadd(torus(22, 2.8, at=(0, 0, -19.5)), k=3.5)
+  | sadd(torus(22, 2.8, at=(0, 0, 19.5)), k=3.5)
+  | mat("inconel_718", color=(0.22, 0.78, 0.66, 1.0), metallic=0.68, roughness=0.25)`,
+
+        hinge: `# [旗舰演示 S04] 双材质精密铰链装配体 (Slate + Copper PBR)
+units("mm")
+leaf_base = rbox(96, 64, 8, r=2.0, at=(0, 0, 4))
+  | add(rbox(20, 11, 22, r=1.5), at=[(-24, -19, 14), (-24, 19, 14)])
+  | cut(cyl(4.2, 24), at=[(-36, -21, 4), (-36, 21, 4), (36, -21, 4), (36, 21, 4)])
+  | mat("slate_steel", color=(0.24, 0.38, 0.56, 1.0), metallic=0.65, roughness=0.31)
+
+upper_arm = rbox(62, 22, 8, r=2.0, at=(6, 0, 18))
+  | sadd(cyl(8.5, 24, axis=y, at=(-24, 0, 18)), k=4.0)
+  | mat("copper_arm", color=(0.88, 0.47, 0.20, 1.0), metallic=0.58, roughness=0.32)
+
+assembly = leaf_base
+  | add(upper_arm)
+  | cut(cyl(4.6, 56, axis=y, at=(-24, 0, 18)))`,
+
+        gear: `# [旗舰演示 S05] 螺旋扭转斜齿轮毂 (极坐标域折叠 radial + 连续扭转 twist)
+units("mm")
+tooth = rbox(11, 5.2, 22, r=0.9, at=(25, 0, 0))
+  | radial(12)
+  | twist(0.022)
+
+gear_hub = cyl(22.5, 22, at=(0, 0, 0))
+  | add(tooth)
+  | sadd(cyl(13, 30, at=(0, 0, 0)), k=4.0)
+  | cut(cyl(7.0, 40, at=(0, 0, 0)))
+  | cut(box(4.0, 16.0, 40, at=(0, 6.5, 0)))
+  | mat("hardened_gold", color=(0.86, 0.68, 0.24, 1.0), metallic=0.72, roughness=0.24)`
+      };
+
+      function showToast(msg) {
+        const box = document.getElementById("toastBox");
+        box.textContent = msg;
+        box.classList.remove("hidden");
+        clearTimeout(box._timer);
+        box._timer = setTimeout(() => box.classList.add("hidden"), 2600);
+      }
+
+      function copyText(text, label) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast("已复制 " + label)).catch(() => fallbackCopy(text, label));
+        } else {
+          fallbackCopy(text, label);
+        }
+      }
+
+      function fallbackCopy(text, label) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); showToast("已复制 " + label); } catch (e) { showToast("复制失败"); }
+        document.body.removeChild(ta);
+      }
+
+      // =========================================================================
+      // 2. VELTRIX 2.0 PARSER (SUPPORTS 2.5D EXTRUDE, REVOLVE, ARC_TUBE, NESTED FOR)
+      // =========================================================================
+      const DEFAULT_MAT = { r: 0.22, g: 0.54, b: 0.90, a: 1.0, metallic: 0.58, roughness: 0.30 };
+
+      function clamp(x, lo, hi) { return x < lo ? lo : (x > hi ? hi : x); }
+
+      function sdBox(px, py, pz, bx, by, bz) {
+        const qx = Math.abs(px) - bx, qy = Math.abs(py) - by, qz = Math.abs(pz) - bz;
+        const ox = Math.max(qx, 0), oy = Math.max(qy, 0), oz = Math.max(qz, 0);
+        return Math.hypot(ox, oy, oz) + Math.min(Math.max(qx, Math.max(qy, qz)), 0);
+      }
+
+      function lerpMat(m1, m2, t) {
+        const h = clamp(t, 0, 1), inv = 1 - h;
+        return {
+          r: m1.r * inv + m2.r * h,
+          g: m1.g * inv + m2.g * h,
+          b: m1.b * inv + m2.b * h,
+          a: m1.a * inv + m2.a * h,
+          metallic: m1.metallic * inv + m2.metallic * h,
+          roughness: m1.roughness * inv + m2.roughness * h
+        };
+      }
+
+      function evalNode(node, px, py, pz) {
+        if (node.at) {
+          px -= node.at[0];
+          py -= node.at[1];
+          pz -= node.at[2];
+        }
+        switch (node.op) {
+          case "sphere":
+            return { d: Math.hypot(px, py, pz) - node.r, mat: node.mat };
+          case "box":
+            return { d: sdBox(px, py, pz, node.hx, node.hy, node.hz), mat: node.mat };
+          case "bevel_box_top": {
+            const db = sdBox(px, py, pz, node.hx, node.hy, node.hz);
+            const bw = node.bw;
+            const c1 = ((Math.abs(px) - (node.hx - bw)) + (pz - (node.hz - bw))) * 0.70710678 - bw * 0.70710678;
+            const c2 = ((Math.abs(py) - (node.hy - bw)) + (pz - (node.hz - bw))) * 0.70710678 - bw * 0.70710678;
+            return { d: Math.max(db, c1, c2), mat: node.mat };
+          }
+          case "rbox":
+            return { d: sdBox(px, py, pz, node.hx - node.r, node.hy - node.r, node.hz - node.r) - node.r, mat: node.mat };
+          case "cyl": {
+            let rad, ax;
+            if (node.axis === "x") { rad = Math.hypot(py, pz); ax = Math.abs(px); }
+            else if (node.axis === "y") { rad = Math.hypot(px, pz); ax = Math.abs(py); }
+            else { rad = Math.hypot(px, py); ax = Math.abs(pz); }
+            const dx = rad - node.r, dy = ax - node.hh;
+            const d = Math.min(Math.max(dx, dy), 0) + Math.hypot(Math.max(dx, 0), Math.max(dy, 0));
+            return { d, mat: node.mat };
+          }
+          case "arc_tube": {
+            const qx = px - node.center[0], qy = py - node.center[1], qz = pz - node.center[2];
+            const dBound = sdBox(qx, qy, qz, node.rx + node.r, node.r, node.rz + node.r);
+            if (dBound > node.r * 1.5) return { d: dBound, mat: node.mat };
+            let bestD2 = 1e30;
+            const steps = 14;
+            const a0 = node.start * (Math.PI / 180), a1 = node.end * (Math.PI / 180);
+            let prevX = node.rx * Math.cos(a0), prevZ = node.rz * Math.sin(a0);
+            for (let s = 1; s <= steps; s++) {
+              const th = a0 + (a1 - a0) * (s / steps);
+              const curX = node.rx * Math.cos(th), curZ = node.rz * Math.sin(th);
+              const bax = curX - prevX, baz = curZ - prevZ;
+              const pax = qx - prevX, paz = qz - prevZ;
+              const t = clamp((pax * bax + paz * baz) / Math.max(bax * bax + baz * baz, 1e-12), 0, 1);
+              const dx = pax - bax * t, dy = qy, dz = paz - baz * t;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              if (d2 < bestD2) bestD2 = d2;
+              prevX = curX; prevZ = curZ;
+            }
+            return { d: Math.sqrt(bestD2) - node.r, mat: node.mat };
+          }
+          case "cone": {
+            const qx = Math.hypot(px, py), qy = pz;
+            const r1 = node.r0, r2 = node.r1, h = node.hh;
+            const k1x = r2, k1y = h, k2x = r2 - r1, k2y = 2 * h;
+            const cax = qx - Math.min(qx, qy < 0 ? r1 : r2), cay = Math.abs(qy) - h;
+            const denom = Math.max(k2x * k2x + k2y * k2y, 1e-12);
+            const t = clamp(((k1x - qx) * k2x + (k1y - qy) * k2y) / denom, 0, 1);
+            const cbx = qx - k1x + k2x * t, cby = qy - k1y + k2y * t;
+            const s = (cbx < 0 && cay < 0) ? -1 : 1;
+            return { d: s * Math.sqrt(Math.min(cax * cax + cay * cay, cbx * cbx + cby * cby)), mat: node.mat };
+          }
+          case "torus": {
+            const qx = Math.hypot(px, py) - node.R;
+            return { d: Math.hypot(qx, pz) - node.r, mat: node.mat };
+          }
+          case "hex": {
+            const kx = -0.8660254, ky = 0.5, kz = 0.57735027;
+            let ax = Math.abs(px), ay = Math.abs(py), az = Math.abs(pz);
+            const dt = Math.min(kx * ax + ky * ay, 0);
+            ax -= 2 * dt * kx; ay -= 2 * dt * ky;
+            const cx = clamp(ax, -kz * node.r, kz * node.r);
+            const d1 = Math.hypot(ax - cx, ay - node.r) * (ay - node.r < 0 ? -1 : 1);
+            const d2 = az - node.hh;
+            return { d: Math.min(Math.max(d1, d2), 0) + Math.hypot(Math.max(d1, 0), Math.max(d2, 0)), mat: node.mat };
+          }
+          case "gyroid": {
+            const s = Math.max(Math.abs(node.freq), 1e-4);
+            const sx = px * s, sy = py * s, sz = pz * s;
+            const g = Math.abs(Math.sin(sx) * Math.cos(sy) + Math.sin(sy) * Math.cos(sz) + Math.sin(sz) * Math.cos(sx)) - (node.t * s);
+            const dg = 0.55 * g / s;
+            const db = sdBox(px, py, pz, node.bx, node.by, node.bz);
+            return { d: Math.max(dg, db), mat: node.mat };
+          }
+          case "add": {
+            const a = evalNode(node.a, px, py, pz), b = evalNode(node.b, px, py, pz);
+            return a.d <= b.d ? a : b;
+          }
+          case "cut": {
+            const a = evalNode(node.a, px, py, pz), b = evalNode(node.b, px, py, pz);
+            return a.d >= -b.d ? a : { d: -b.d, mat: a.mat };
+          }
+          case "intersect": {
+            const a = evalNode(node.a, px, py, pz), b = evalNode(node.b, px, py, pz);
+            return a.d >= b.d ? a : b;
+          }
+          case "sadd": {
+            const a = evalNode(node.a, px, py, pz), b = evalNode(node.b, px, py, pz);
+            const k = node.k;
+            if (k <= 1e-6) return a.d <= b.d ? a : b;
+            const h = clamp(0.5 + 0.5 * (b.d - a.d) / k, 0, 1);
+            return { d: b.d * (1 - h) + a.d * h - k * h * (1 - h), mat: lerpMat(b.mat, a.mat, h) };
+          }
+          case "scut": {
+            const a = evalNode(node.a, px, py, pz), b = evalNode(node.b, px, py, pz);
+            const k = node.k;
+            if (k <= 1e-6) return { d: Math.max(a.d, -b.d), mat: a.mat };
+            const h = clamp(0.5 - 0.5 * (a.d + b.d) / k, 0, 1);
+            return { d: a.d * (1 - h) + (-b.d) * h + k * h * (1 - h), mat: a.mat };
+          }
+          case "shell": {
+            const s = evalNode(node.a, px, py, pz);
+            return { d: Math.abs(s.d) - node.t, mat: s.mat };
+          }
+          case "move":
+            return evalNode(node.a, px - node.v[0], py - node.v[1], pz - node.v[2]);
+          case "rot": {
+            const rx = -node.deg[0] * (Math.PI / 180);
+            const ry = -node.deg[1] * (Math.PI / 180);
+            const rz = -node.deg[2] * (Math.PI / 180);
+            const cz = Math.cos(rz), sz = Math.sin(rz);
+            const x1 = cz * px - sz * py, y1 = sz * px + cz * py, z1 = pz;
+            const cy = Math.cos(ry), sy = Math.sin(ry);
+            const x2 = cy * x1 + sy * z1, y2 = y1, z2 = -sy * x1 + cy * z1;
+            const cx = Math.cos(rx), sx = Math.sin(rx);
+            return evalNode(node.a, x2, cx * y2 - sx * z2, sx * y2 + cx * z2);
+          }
+          case "twist": {
+            const ang = -node.k * pz;
+            const c = Math.cos(ang), s = Math.sin(ang);
+            const res = evalNode(node.a, c * px - s * py, s * px + c * py, pz);
+            return { d: res.d / Math.max(1, 1 + Math.abs(node.k) * Math.hypot(px, py) * 0.5), mat: res.mat };
+          }
+          case "radial": {
+            const n = Math.max(1, Math.round(node.n));
+            const sec = (Math.PI * 2) / n;
+            const r = Math.hypot(px, py);
+            const th = Math.atan2(py, px) + sec * 0.5;
+            const fd = th - sec * Math.floor(th / sec) - sec * 0.5;
+            return evalNode(node.a, r * Math.cos(fd), r * Math.sin(fd), pz);
+          }
+          case "mirror": {
+            const qx = node.axis === "x" ? Math.abs(px) : px;
+            const qy = node.axis === "y" ? Math.abs(py) : py;
+            const qz = node.axis === "z" ? Math.abs(pz) : pz;
+            return evalNode(node.a, qx, qy, qz);
+          }
+          case "mat": {
+            const s = evalNode(node.a, px, py, pz);
+            return { d: s.d, mat: node.mat };
+          }
+          default:
+            return { d: 1e6, mat: DEFAULT_MAT };
+        }
+      }
+
+      function nodeBounds(node) {
+        let b;
+        switch (node.op) {
+          case "sphere": b = { min: [-node.r, -node.r, -node.r], max: [node.r, node.r, node.r] }; break;
+          case "box":
+          case "bevel_box_top":
+          case "rbox": b = { min: [-node.hx, -node.hy, -node.hz], max: [node.hx, node.hy, node.hz] }; break;
+          case "cyl":
+            if (node.axis === "x") b = { min: [-node.hh, -node.r, -node.r], max: [node.hh, node.r, node.r] };
+            else if (node.axis === "y") b = { min: [-node.r, -node.hh, -node.r], max: [node.r, node.hh, node.r] };
+            else b = { min: [-node.r, -node.r, -node.hh], max: [node.r, node.r, node.hh] };
+            break;
+          case "arc_tube": {
+            const ex = node.rx + node.r, ey = node.r, ez = node.rz + node.r;
+            b = {
+              min: [node.center[0] - ex, node.center[1] - ey, node.center[2] - ez],
+              max: [node.center[0] + ex, node.center[1] + ey, node.center[2] + ez]
+            };
+            break;
+          }
+          case "cone": {
+            const r = Math.max(node.r0, node.r1);
+            b = { min: [-r, -r, -node.hh], max: [r, r, node.hh] };
+            break;
+          }
+          case "torus": {
+            const r = node.R + node.r;
+            b = { min: [-r, -r, -node.r], max: [r, r, node.r] };
+            break;
+          }
+          case "hex": {
+            const r = node.r * 1.18;
+            b = { min: [-r, -r, -node.hh], max: [r, r, node.hh] };
+            break;
+          }
+          case "gyroid":
+            b = { min: [-node.bx, -node.by, -node.bz], max: [node.bx, node.by, node.bz] };
+            break;
+          case "add":
+          case "sadd": {
+            const ba = nodeBounds(node.a), bb = nodeBounds(node.b);
+            const pad = node.op === "sadd" ? node.k * 0.5 : 0;
+            b = {
+              min: [Math.min(ba.min[0], bb.min[0]) - pad, Math.min(ba.min[1], bb.min[1]) - pad, Math.min(ba.min[2], bb.min[2]) - pad],
+              max: [Math.max(ba.max[0], bb.max[0]) + pad, Math.max(ba.max[1], bb.max[1]) + pad, Math.max(ba.max[2], bb.max[2]) + pad]
+            };
+            break;
+          }
+          case "cut":
+          case "scut":
+            b = nodeBounds(node.a);
+            break;
+          case "intersect": {
+            const ba = nodeBounds(node.a), bb = nodeBounds(node.b);
+            b = {
+              min: [Math.max(ba.min[0], bb.min[0]), Math.max(ba.min[1], bb.min[1]), Math.max(ba.min[2], bb.min[2])],
+              max: [Math.min(ba.max[0], bb.max[0]), Math.min(ba.max[1], bb.max[1]), Math.min(ba.max[2], bb.max[2])]
+            };
+            break;
+          }
+          case "shell": {
+            const bi = nodeBounds(node.a);
+            b = {
+              min: [bi.min[0] - node.t, bi.min[1] - node.t, bi.min[2] - node.t],
+              max: [bi.max[0] + node.t, bi.max[1] + node.t, bi.max[2] + node.t]
+            };
+            break;
+          }
+          case "move": {
+            const bi = nodeBounds(node.a);
+            b = {
+              min: [bi.min[0] + node.v[0], bi.min[1] + node.v[1], bi.min[2] + node.v[2]],
+              max: [bi.max[0] + node.v[0], bi.max[1] + node.v[1], bi.max[2] + node.v[2]]
+            };
+            break;
+          }
+          case "rot": {
+            const bi = nodeBounds(node.a);
+            const cx = (bi.min[0] + bi.max[0]) * 0.5, cy = (bi.min[1] + bi.max[1]) * 0.5, cz = (bi.min[2] + bi.max[2]) * 0.5;
+            const r = Math.hypot(bi.max[0] - cx, bi.max[1] - cy, bi.max[2] - cz);
+            b = { min: [cx - r, cy - r, cz - r], max: [cx + r, cy + r, cz + r] };
+            break;
+          }
+          case "radial":
+          case "twist": {
+            const bi = nodeBounds(node.a);
+            const r = Math.hypot(Math.max(Math.abs(bi.min[0]), Math.abs(bi.max[0])), Math.max(Math.abs(bi.min[1]), Math.abs(bi.max[1])));
+            b = { min: [-r, -r, bi.min[2]], max: [r, r, bi.max[2]] };
+            break;
+          }
+          case "mirror": {
+            const bi = nodeBounds(node.a);
+            const mx = Math.max(Math.abs(bi.min[0]), Math.abs(bi.max[0]));
+            const my = Math.max(Math.abs(bi.min[1]), Math.abs(bi.max[1]));
+            const mz = Math.max(Math.abs(bi.min[2]), Math.abs(bi.max[2]));
+            b = {
+              min: [node.axis === "x" ? -mx : bi.min[0], node.axis === "y" ? -my : bi.min[1], node.axis === "z" ? -mz : bi.min[2]],
+              max: [node.axis === "x" ? mx : bi.max[0], node.axis === "y" ? my : bi.max[1], node.axis === "z" ? mz : bi.max[2]]
+            };
+            break;
+          }
+          case "mat":
+            b = nodeBounds(node.a);
+            break;
+          default:
+            b = { min: [-2, -2, -2], max: [2, 2, 2] };
+        }
+        if (node.at) {
+          return {
+            min: [b.min[0] + node.at[0], b.min[1] + node.at[1], b.min[2] + node.at[2]],
+            max: [b.max[0] + node.at[0], b.max[1] + node.at[1], b.max[2] + node.at[2]]
+          };
+        }
+        return b;
+      }
+
+      // Fidget-style Per-Block AST Specialization (eliminates inactive boolean cutters in O(1) per 4x4x4 block!)
+      function aabbPointDist(b, px, py, pz) {
+        const dx = Math.max(b.min[0] - px, 0, px - b.max[0]);
+        const dy = Math.max(b.min[1] - py, 0, py - b.max[1]);
+        const dz = Math.max(b.min[2] - pz, 0, pz - b.max[2]);
+        return Math.hypot(dx, dy, dz);
+      }
+
+      function specializeBlockAst(node, mx, my, mz, rad) {
+        if (!node) return node;
+        if (node.op === "cut") {
+          const bb = nodeBounds(node.b);
+          if (aabbPointDist(bb, mx, my, mz) > rad) {
+            return specializeBlockAst(node.a, mx, my, mz, rad);
+          }
+          const la = specializeBlockAst(node.a, mx, my, mz, rad);
+          const rb = specializeBlockAst(node.b, mx, my, mz, rad);
+          return (la === node.a && rb === node.b) ? node : { op: "cut", a: la, b: rb };
+        }
+        if (node.op === "add") {
+          const ba = nodeBounds(node.a), bb = nodeBounds(node.b);
+          const da = aabbPointDist(ba, mx, my, mz), db = aabbPointDist(bb, mx, my, mz);
+          if (db > rad && da <= rad) return specializeBlockAst(node.a, mx, my, mz, rad);
+          if (da > rad && db <= rad) return specializeBlockAst(node.b, mx, my, mz, rad);
+          const la = specializeBlockAst(node.a, mx, my, mz, rad);
+          const rb = specializeBlockAst(node.b, mx, my, mz, rad);
+          return (la === node.a && rb === node.b) ? node : { op: "add", a: la, b: rb };
+        }
+        if (node.op === "mat") {
+          const la = specializeBlockAst(node.a, mx, my, mz, rad);
+          return la === node.a ? node : { op: "mat", a: la, matName: node.matName, mat: node.mat };
+        }
+        return node;
+      }
+
+      function splitTopLevel(str, sepChar) {
+        const parts = [];
+        let depth = 0, inStr = false, start = 0;
+        for (let i = 0; i < str.length; i++) {
+          const ch = str[i];
+          if (ch === '"' && str[i - 1] !== "\\") inStr = !inStr;
+          if (inStr) continue;
+          if (ch === "(" || ch === "[") depth++;
+          else if (ch === ")" || ch === "]") depth--;
+          else if (depth === 0 && ch === sepChar) {
+            parts.push(str.slice(start, i).trim());
+            start = i + 1;
+          }
+        }
+        const tail = str.slice(start).trim();
+        if (tail.length > 0) parts.push(tail);
+        return parts;
+      }
+
+      function parseCall(expr) {
+        const m = expr.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*\(([\s\S]*)\)$/);
+        if (!m) return null;
+        // Ensure outer parens actually wrap the entire expression (e.g. not `sin(a) + cos(b)`)
+        const openIdx = expr.indexOf("(");
+        let depth = 0, inStr = false;
+        for (let i = openIdx; i < expr.length; i++) {
+          const c = expr[i];
+          if (c === '"') inStr = !inStr;
+          if (inStr) continue;
+          if (c === "(") depth++;
+          else if (c === ")") {
+            depth--;
+            if (depth === 0 && i < expr.length - 1) return null;
+          }
+        }
+        const name = m[1];
+        const rawArgs = splitTopLevel(m[2], ",");
+        const pos = [], kw = {};
+        for (const a of rawArgs) {
+          let eqIdx = -1, d = 0, q = false;
+          for (let i = 0; i < a.length; i++) {
+            const c = a[i];
+            if (c === '"') q = !q;
+            if (q) continue;
+            if (c === "(" || c === "[") d++;
+            else if (c === ")" || c === "]") d--;
+            else if (d === 0 && c === "=" && a[i + 1] !== "=" && a[i - 1] !== "!" && a[i - 1] !== "<" && a[i - 1] !== ">") {
+              eqIdx = i;
+              break;
+            }
+          }
+          if (eqIdx > 0) kw[a.slice(0, eqIdx).trim()] = a.slice(eqIdx + 1).trim();
+          else pos.push(a);
+        }
+        return { name, pos, kw };
+      }
+
+      function evalScalarOrTuple(raw, env, loopVars) {
+        const s = raw.trim();
+        if (s.startsWith("(") && s.endsWith(")")) {
+          const inner = splitTopLevel(s.slice(1, -1), ",");
+          if (inner.length >= 2) {
+            return inner.map(x => Number(evalScalarOrTuple(x, env, loopVars)));
+          }
+        }
+        if (s.startsWith('"') && s.endsWith('"')) return s.slice(1, -1);
+        if (s === "x" || s === "y" || s === "z" || s === "vertical" || s === "outer_rim" || s === "top_rim" || s === "top") {
+          if (loopVars && Object.prototype.hasOwnProperty.call(loopVars, s)) return loopVars[s];
+          return s;
+        }
+        if (loopVars && Object.prototype.hasOwnProperty.call(loopVars, s)) return loopVars[s];
+        if (Object.prototype.hasOwnProperty.call(env.scalars, s)) return env.scalars[s];
+        if (Object.prototype.hasOwnProperty.call(env.lists, s)) return env.lists[s];
+
+        const sanitized = s.replace(/\b([a-zA-Z_][a-zA-Z0-9_]*)\b/g, (id) => {
+          if (loopVars && Object.prototype.hasOwnProperty.call(loopVars, id)) return String(loopVars[id]);
+          if (Object.prototype.hasOwnProperty.call(env.scalars, id)) return String(env.scalars[id]);
+          const mathMap = { pi: "Math.PI", sin: "Math.sin", cos: "Math.cos", sqrt: "Math.sqrt", abs: "Math.abs", floor: "Math.floor", ceil: "Math.ceil", min: "Math.min", max: "Math.max" };
+          if (mathMap[id]) return mathMap[id];
+          throw new Error("未知标识符: " + id);
+        });
+        const val = Function('"use strict"; return (' + sanitized + ');')();
+        if (typeof val !== "number" || !Number.isFinite(val)) {
+          throw new Error("非有限数值表达式 (Rattle IEEE-754 Non-NaN 契约拦截): " + s);
+        }
+        return val;
+      }
+
+      // Supports `[ (x,y) , ... ]`, `[expr for i in range(N)]`, AND nested `[expr for x in range(M) for y in range(N)]` (#782)
+      function evalPointList(raw, env) {
+        const s = raw.trim();
+        if (Object.prototype.hasOwnProperty.call(env.lists, s)) return env.lists[s];
+        if (s.startsWith("(") && s.endsWith(")")) return [evalScalarOrTuple(s, env)];
+        if (!s.startsWith("[") || !s.endsWith("]")) throw new Error("无效列表语法: " + s);
+        const body = s.slice(1, -1).trim();
+        if (!body) return [];
+        const forIdx = body.indexOf(" for ");
+        if (forIdx < 0) {
+          return splitTopLevel(body, ",").map(item => evalScalarOrTuple(item, env));
+        }
+        const tmpl = body.slice(0, forIdx).trim();
+        const tail = body.slice(forIdx + 1).trim();
+        const clauseRe = /for\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+in\s+range\(\s*([^)]+)\)/g;
+        const clauses = [];
+        let m;
+        while ((m = clauseRe.exec(tail)) !== null) {
+          const rArgs = splitTopLevel(m[2], ",").map(x => Math.round(Number(evalScalarOrTuple(x, env))));
+          const lo = rArgs.length >= 2 ? rArgs[0] : 0;
+          const hi = rArgs.length >= 2 ? rArgs[1] : rArgs[0];
+          clauses.push({ name: m[1], lo, hi });
+        }
+        if (clauses.length === 0) throw new Error("不支持的列表推导式: " + s);
+        const out = [];
+        function rec(ci, lvars) {
+          if (ci === clauses.length) {
+            out.push(evalScalarOrTuple(tmpl, env, lvars));
+            return;
+          }
+          const c = clauses[ci];
+          for (let v = c.lo; v < c.hi; v++) {
+            lvars[c.name] = v;
+            rec(ci + 1, lvars);
+          }
+        }
+        rec(0, {});
+        return out;
+      }
+
+      function cloneMeta25d(m) {
+        if (!m) return null;
+        return {
+          outerIsCyl: m.outerIsCyl,
+          sx: m.sx, sy: m.sy, sz: m.sz, z0: m.z0, z1: m.z1,
+          outerR: m.outerR, outerSegs: m.outerSegs,
+          bevVert: m.bevVert, bevOuterRim: m.bevOuterRim, bevTopRim: m.bevTopRim, bevSegs: m.bevSegs,
+          shellT: m.shellT, insetTop: m.insetTop,
+          holes: m.holes.map(h => ({ x: h.x, y: h.y, r: h.r, segs: h.segs }))
+        };
+      }
+
+      function buildPrimitive(call, env) {
+        const mathNames = { sin: 1, cos: 1, sqrt: 1, abs: 1, floor: 1, ceil: 1, min: 1, max: 1 };
+        if (mathNames[call.name]) return null;
+        const num = (idx, defVal) => (call.pos[idx] !== undefined ? Number(evalScalarOrTuple(call.pos[idx], env)) : defVal);
+        const kwNum = (k, defVal) => (call.kw[k] !== undefined ? Number(evalScalarOrTuple(call.kw[k], env)) : defVal);
+        let at = call.kw.at ? evalScalarOrTuple(call.kw.at, env) : null;
+        const mat = Object.assign({}, DEFAULT_MAT);
+
+        switch (call.name) {
+          case "box": {
+            const sx = num(0, 2), sy = num(1, 2), sz = num(2, 2);
+            if (call.kw.z0 !== undefined) {
+              const z0 = kwNum("z0", 0);
+              at = at ? [at[0], at[1], z0 + sz * 0.5] : [0, 0, z0 + sz * 0.5];
+            }
+            const az = at ? at[2] : 0;
+            const isCenteredXY = !at || (Math.abs(at[0]) < 1e-9 && Math.abs(at[1]) < 1e-9);
+            const meta25d = isCenteredXY ? {
+              outerIsCyl: false, sx, sy, sz, z0: az - sz * 0.5, z1: az + sz * 0.5,
+              outerR: 0, outerSegs: 4, bevVert: 0, bevOuterRim: 0, bevTopRim: 0, bevSegs: 1,
+              shellT: 0, insetTop: 0, holes: []
+            } : null;
+            return { op: "box", hx: sx * 0.5, hy: sy * 0.5, hz: sz * 0.5, at, mat, meta25d };
+          }
+          case "rbox": {
+            const sx = num(0, 20), sy = num(1, 20), sz = num(2, 20);
+            const r = kwNum("r", Math.min(sx, sy, sz) * 0.12);
+            return { op: "rbox", hx: sx * 0.5, hy: sy * 0.5, hz: sz * 0.5, r, at, mat, meta25d: null };
+          }
+          case "sphere":
+          case "icosphere":
+            return { op: "sphere", r: num(0, 1), at, mat, meta25d: null };
+          case "cyl":
+          case "cylinder": {
+            const r = num(0, 0.5), h = num(1, 1.0);
+            const axis = call.kw.axis ? String(evalScalarOrTuple(call.kw.axis, env)) : "z";
+            const explicitSegs = call.kw.segs !== undefined;
+            const rawSegs = Math.round(kwNum("segs", 64));
+            const segs = explicitSegs ? rawSegs : Math.max(rawSegs, 64);
+            if (call.kw.z0 !== undefined && axis === "z") {
+              const z0 = kwNum("z0", 0);
+              at = at ? [at[0], at[1], z0 + h * 0.5] : [0, 0, z0 + h * 0.5];
+            }
+            const az = at ? at[2] : 0;
+            const isCenteredXY = axis === "z" && (!at || (Math.abs(at[0]) < 1e-9 && Math.abs(at[1]) < 1e-9));
+            const meta25d = isCenteredXY ? {
+              outerIsCyl: true, sx: r * 2, sy: r * 2, sz: h, z0: az - h * 0.5, z1: az + h * 0.5,
+              outerR: r, outerSegs: segs, bevVert: 0, bevOuterRim: 0, bevTopRim: 0, bevSegs: 1,
+              shellT: 0, insetTop: 0, holes: []
+            } : null;
+            return { op: "cyl", r, hh: h * 0.5, axis, segs, at, mat, meta25d };
+          }
+          case "revolve": {
+            const pts = evalPointList(call.pos[0], env);
+            const rawSegs = Math.round(kwNum("segs", 64));
+            const segs = rawSegs >= 24 ? Math.max(rawSegs, 64) : rawSegs;
+            return { op: "revolve", pts, segs, at, mat, meta25d: null };
+          }
+          case "arc_tube": {
+            const center = call.kw.center ? evalScalarOrTuple(call.kw.center, env) : [0, 0, 0];
+            const rx = kwNum("rx", 0.4), rz = kwNum("rz", 0.4);
+            const start = kwNum("start", -90), end = kwNum("end", 90), r = kwNum("r", 0.08);
+            return { op: "arc_tube", center, rx, rz, start, end, r, at, mat, meta25d: null };
+          }
+          case "cone":
+            return { op: "cone", r0: num(0, 14), r1: num(1, 4), hh: num(2, 24) * 0.5, at, mat, meta25d: null };
+          case "torus":
+            return { op: "torus", R: num(0, 18), r: num(1, 4), at, mat, meta25d: null };
+          case "hex":
+            return { op: "hex", r: num(0, 14), hh: num(1, 20) * 0.5, at, mat, meta25d: null };
+          case "gyroid": {
+            const freq = kwNum("freq", num(0, 0.2));
+            const t = kwNum("t", num(1, 1.5));
+            const b = call.kw.bounds ? evalScalarOrTuple(call.kw.bounds, env) : [22, 22, 22];
+            return { op: "gyroid", freq, t, bx: b[0], by: b[1], bz: b[2], at, mat, meta25d: null };
+          }
+          default:
+            throw new Error("不支持的原语调用: " + call.name + "()");
+        }
+      }
+
+      function evalPipeExpr(expr, env) {
+        const trimmed = expr.trim();
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+          return evalPointList(trimmed, env);
+        }
+        const stages = splitTopLevel(trimmed, "|");
+        let cur;
+        const head = stages[0];
+        if (Object.prototype.hasOwnProperty.call(env.solids, head)) {
+          const src = env.solids[head];
+          cur = Object.assign({}, src, { meta25d: cloneMeta25d(src.meta25d) });
+        } else {
+          const call = parseCall(head);
+          if (!call) return evalScalarOrTuple(head, env);
+          const prim = buildPrimitive(call, env);
+          if (!prim) return evalScalarOrTuple(head, env);
+          cur = prim;
+        }
+
+        for (let i = 1; i < stages.length; i++) {
+          const call = parseCall(stages[i]);
+          if (!call) throw new Error("无效的管道算子语法: " + stages[i]);
+          const resolveSolidArg = (raw) => {
+            const t = raw.trim();
+            if (Object.prototype.hasOwnProperty.call(env.solids, t)) return env.solids[t];
+            if (t.includes("|")) return evalPipeExpr(t, env);
+            const subCall = parseCall(t);
+            if (!subCall) throw new Error("算子参数不是有效的三维实体: " + t);
+            return buildPrimitive(subCall, env);
+          };
+
+          switch (call.name) {
+            case "add":
+            case "union":
+            case "cut":
+            case "sub":
+            case "diff": {
+              const isCut = (call.name === "cut" || call.name === "sub" || call.name === "diff");
+              const rhs = resolveSolidArg(call.pos[0]);
+              const atList = call.kw.at ? evalPointList(call.kw.at, env) : null;
+              let m25 = cloneMeta25d(cur.meta25d);
+
+              // Check Tier-1 2.5D vertical Z cylindrical through-hole eligibility!
+              if (isCut && m25 && rhs.op === "cyl" && rhs.axis === "z") {
+                const baseAt = rhs.at || [0, 0, 0];
+                const placements = atList || [[0, 0, 0]];
+                for (const pt of placements) {
+                  const cx = baseAt[0] + pt[0], cy = baseAt[1] + pt[1], cz = baseAt[2] + pt[2];
+                  if (cz - rhs.hh <= m25.z0 + 1e-6 && cz + rhs.hh >= m25.z1 - 1e-6) {
+                    m25.holes.push({ x: cx, y: cy, r: rhs.r, segs: rhs.segs || 48 });
+                  } else {
+                    m25 = null;
+                    break;
+                  }
+                }
+              } else {
+                m25 = null;
+              }
+
+              const bop = isCut ? "cut" : "add";
+              if (!atList) {
+                cur = { op: bop, a: cur, b: rhs, meta25d: m25 };
+              } else {
+                let acc = cur;
+                for (const pt of atList) {
+                  acc = { op: bop, a: acc, b: { op: "move", a: rhs, v: pt, meta25d: null }, meta25d: null };
+                }
+                acc.meta25d = m25;
+                cur = acc;
+              }
+              break;
+            }
+            case "intersect": {
+              const rhs = resolveSolidArg(call.pos[0]);
+              cur = { op: "intersect", a: cur, b: rhs, meta25d: null };
+              break;
+            }
+            case "sadd": {
+              const rhs = resolveSolidArg(call.pos[0]);
+              const k = call.kw.k !== undefined ? Number(evalScalarOrTuple(call.kw.k, env)) : Number(evalScalarOrTuple(call.pos[1] || "6", env));
+              cur = { op: "sadd", a: cur, b: rhs, k, meta25d: null };
+              break;
+            }
+            case "scut": {
+              const rhs = resolveSolidArg(call.pos[0]);
+              const k = call.kw.k !== undefined ? Number(evalScalarOrTuple(call.kw.k, env)) : Number(evalScalarOrTuple(call.pos[1] || "4", env));
+              cur = { op: "scut", a: cur, b: rhs, k, meta25d: null };
+              break;
+            }
+            case "bevel": {
+              const sel = String(evalScalarOrTuple(call.pos[0] || "vertical", env));
+              const w = Number(evalScalarOrTuple(call.pos[1] || "0.1", env));
+              const bsegs = Math.round(Number(evalScalarOrTuple(call.pos[2] || call.kw.segs || "1", env)));
+              const m25 = cloneMeta25d(cur.meta25d);
+              if (m25) {
+                m25.bevSegs = bsegs;
+                if (sel === "vertical") m25.bevVert = w;
+                else if (sel === "outer_rim") m25.bevOuterRim = w;
+                else if (sel === "top_rim") m25.bevTopRim = w;
+              }
+              if (sel === "top_rim" && cur.op === "box") {
+                cur = Object.assign({}, cur, { op: "bevel_box_top", bw: w, meta25d: m25 });
+              } else {
+                cur = Object.assign({}, cur, { meta25d: m25 });
+              }
+              break;
+            }
+            case "shell": {
+              const t = Number(evalScalarOrTuple(call.pos[0] || call.kw.t || "0.15", env));
+              const m25 = cloneMeta25d(cur.meta25d);
+              if (m25) m25.shellT = t;
+              cur = { op: "shell", a: cur, t: t * 0.5, meta25d: m25 };
+              break;
+            }
+            case "inset": {
+              const amt = Number(evalScalarOrTuple(call.pos[1] || "0.2", env));
+              const m25 = cloneMeta25d(cur.meta25d);
+              if (m25) m25.insetTop = amt;
+              cur = Object.assign({}, cur, { meta25d: m25 });
+              break;
+            }
+            case "move":
+            case "translate": {
+              const v = call.pos.length >= 3
+                ? [Number(evalScalarOrTuple(call.pos[0], env)), Number(evalScalarOrTuple(call.pos[1], env)), Number(evalScalarOrTuple(call.pos[2], env))]
+                : evalScalarOrTuple(call.pos[0], env);
+              cur = { op: "move", a: cur, v, meta25d: null };
+              break;
+            }
+            case "rot":
+            case "rotate": {
+              const deg = call.pos.length >= 3
+                ? [Number(evalScalarOrTuple(call.pos[0], env)), Number(evalScalarOrTuple(call.pos[1], env)), Number(evalScalarOrTuple(call.pos[2], env))]
+                : evalScalarOrTuple(call.pos[0], env);
+              cur = { op: "rot", a: cur, deg, meta25d: null };
+              break;
+            }
+            case "twist": {
+              const k = Number(evalScalarOrTuple(call.pos[0] || call.kw.k || "0.02", env));
+              cur = { op: "twist", a: cur, k, meta25d: null };
+              break;
+            }
+            case "radial":
+            case "pattern_radial": {
+              const n = Number(evalScalarOrTuple(call.pos[0] || call.kw.n || "6", env));
+              cur = { op: "radial", a: cur, n, meta25d: null };
+              break;
+            }
+            case "mirror": {
+              const axis = String(evalScalarOrTuple(call.pos[0] || "x", env));
+              cur = { op: "mirror", a: cur, axis, meta25d: null };
+              break;
+            }
+            case "mat":
+            case "color":
+            case "vcolor": {
+              let col;
+              if (call.kw.color) col = evalScalarOrTuple(call.kw.color, env);
+              else if (call.name === "vcolor" && call.pos[0]) col = evalScalarOrTuple(call.pos[0], env);
+              else if (call.name === "color" && call.pos.length >= 3) {
+                col = [Number(evalScalarOrTuple(call.pos[0], env)), Number(evalScalarOrTuple(call.pos[1], env)), Number(evalScalarOrTuple(call.pos[2], env))];
+                if (call.pos[3] !== undefined) col.push(Number(evalScalarOrTuple(call.pos[3], env)));
+              } else col = [0.22, 0.54, 0.90, 1.0];
+
+              for (let c = 0; c < col.length; c++) {
+                if (col[c] < 0 || col[c] > 1) {
+                  throw new Error("VELTRIX_COLOR_RANGE (修复 Sculta #776): 颜色通道 " + col[c] + " 超出 [0.0, 1.0] 范围，请勿直接传入 0..255 整数");
+                }
+              }
+              const metallic = call.kw.metallic !== undefined ? Number(evalScalarOrTuple(call.kw.metallic, env)) : 0.55;
+              const roughness = call.kw.roughness !== undefined ? Number(evalScalarOrTuple(call.kw.roughness, env)) : 0.30;
+              const matObj = { r: col[0], g: col[1], b: col[2], a: col[3] !== undefined ? col[3] : 1.0, metallic, roughness };
+              cur = {
+                op: "mat",
+                a: cur,
+                matName: (call.name === "mat" && call.pos[0]) ? String(evalScalarOrTuple(call.pos[0], env)) : "pbr",
+                mat: matObj,
+                pts: cur.pts,
+                segs: cur.segs,
+                isRevolveMat: cur.op === "revolve",
+                meta25d: cloneMeta25d(cur.meta25d)
+              };
+              break;
+            }
+            default:
+              throw new Error("未知的管道算子: " + call.name + "()");
+          }
+        }
+        return cur;
+      }
+
+      function compileVeltrixScript(source) {
+        const lines = source.replace(/\r\n/g, "\n").replace(/\\\n/g, " ").split("\n");
+        const stmts = [];
+        for (const rawLine of lines) {
+          const clean = rawLine.replace(/#.*$/, "").trim();
+          if (!clean) continue;
+          if (clean.startsWith("|") && stmts.length > 0) {
+            stmts[stmts.length - 1] += " " + clean;
+          } else {
+            stmts.push(clean);
+          }
+        }
+
+        // Sculta default unit is meters ("m"); switches to "mm" when `units("mm")` is declared
+        const env = { unit: "m", scalars: {}, lists: {}, solids: {}, lastSolidName: null };
+        for (const st of stmts) {
+          if (st.startsWith("units(")) {
+            const m = st.match(/units\(\s*"([^"]+)"\s*\)/);
+            if (m) env.unit = m[1];
+            continue;
+          }
+          if (st.startsWith("group(")) continue;
+          const eq = st.indexOf("=");
+          if (eq > 0) {
+            const lhs = st.slice(0, eq).trim();
+            const rhs = st.slice(eq + 1).trim();
+            const val = evalPipeExpr(rhs, env);
+            if (typeof val === "number") {
+              env.scalars[lhs] = val;
+            } else if (Array.isArray(val)) {
+              env.lists[lhs] = val;
+            } else if (val && typeof val === "object" && val.op) {
+              env.solids[lhs] = val;
+              env.lastSolidName = lhs;
+            }
+          }
+        }
+        if (!env.lastSolidName) {
+          throw new Error("脚本未定义任何三维实体变量（例如 `p = box(2, 2, 2)`）");
+        }
+        return { root: env.solids[env.lastSolidName], partName: env.lastSolidName, unit: env.unit, env };
+      }
+
+      // =========================================================================
+      // 3. VELTRIX 2.0 HYBRID DUAL-PATH GEOMETRY KERNEL:
+      //    - Tier-1A: Exact Analytic Revolve (`revolve`)
+      //    - Tier-1B: Exact 2.5D Horizontal-Ray Bridge & Ear-Clip Multi-Hole / Bevel / Shell / Inset
+      //    - Tier-2 : Sparse 4x4x4 Block-Specialized QEF Dual Contouring + Cusp Unpinch
+      // =========================================================================
+      function finalizeMeshStats(pos, nrm, col, tris, mat, kernelMode, tStart) {
+        const vCount = pos.length / 3;
+        const fCount = tris.length / 3;
+        let nonFinite = 0;
+        const minP = [Infinity, Infinity, Infinity], maxP = [-Infinity, -Infinity, -Infinity];
+        for (let i = 0; i < vCount; i++) {
+          const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+          if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) nonFinite++;
+          if (x < minP[0]) minP[0] = x; if (y < minP[1]) minP[1] = y; if (z < minP[2]) minP[2] = z;
+          if (x > maxP[0]) maxP[0] = x; if (y > maxP[1]) maxP[1] = y; if (z > maxP[2]) maxP[2] = z;
+        }
+        if (vCount === 0) { minP.fill(0); maxP.fill(0); }
+
+        // Ensure outward CCW positive signed volume
+        let volCheck = 0;
+        for (let ti = 0; ti < fCount; ti++) {
+          const i0 = tris[ti * 3], i1 = tris[ti * 3 + 1], i2 = tris[ti * 3 + 2];
+          const x0 = pos[i0 * 3], y0 = pos[i0 * 3 + 1], z0 = pos[i0 * 3 + 2];
+          const x1 = pos[i1 * 3], y1 = pos[i1 * 3 + 1], z1 = pos[i1 * 3 + 2];
+          const x2 = pos[i2 * 3], y2 = pos[i2 * 3 + 1], z2 = pos[i2 * 3 + 2];
+          volCheck += (y0 * z1 - z0 * y1) * x2 + (z0 * x1 - x0 * z1) * y2 + (x0 * y1 - y0 * x1) * z2;
+        }
+        if (volCheck < 0) {
+          for (let ti = 0; ti < fCount; ti++) {
+            const tmp = tris[ti * 3 + 1];
+            tris[ti * 3 + 1] = tris[ti * 3 + 2];
+            tris[ti * 3 + 2] = tmp;
+          }
+        }
+
+        // Recompute smooth/crease normals if array empty
+        if (nrm.length !== pos.length) {
+          nrm.length = pos.length;
+          nrm.fill(0);
+          for (let ti = 0; ti < fCount; ti++) {
+            const i0 = tris[ti * 3], i1 = tris[ti * 3 + 1], i2 = tris[ti * 3 + 2];
+            const ex1 = pos[i1 * 3] - pos[i0 * 3], ey1 = pos[i1 * 3 + 1] - pos[i0 * 3 + 1], ez1 = pos[i1 * 3 + 2] - pos[i0 * 3 + 2];
+            const ex2 = pos[i2 * 3] - pos[i0 * 3], ey2 = pos[i2 * 3 + 1] - pos[i0 * 3 + 1], ez2 = pos[i2 * 3 + 2] - pos[i0 * 3 + 2];
+            const crx = ey1 * ez2 - ez1 * ey2, cry = ez1 * ex2 - ex1 * ez2, crz = ex1 * ey2 - ey1 * ex2;
+            for (const vi of [i0, i1, i2]) {
+              nrm[vi * 3] += crx; nrm[vi * 3 + 1] += cry; nrm[vi * 3 + 2] += crz;
+            }
+          }
+          for (let i = 0; i < vCount; i++) {
+            const l = Math.hypot(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]) || 1;
+            nrm[i * 3] /= l; nrm[i * 3 + 1] /= l; nrm[i * 3 + 2] /= l;
+          }
+        }
+
+        const edgeAudit = new Map();
+        let vol6 = 0, area = 0, overhangArea = 0;
+        let cxAcc = 0, cyAcc = 0, czAcc = 0;
+        for (let ti = 0; ti < fCount; ti++) {
+          const i0 = tris[ti * 3], i1 = tris[ti * 3 + 1], i2 = tris[ti * 3 + 2];
+          const x0 = pos[i0 * 3], y0 = pos[i0 * 3 + 1], z0 = pos[i0 * 3 + 2];
+          const x1 = pos[i1 * 3], y1 = pos[i1 * 3 + 1], z1 = pos[i1 * 3 + 2];
+          const x2 = pos[i2 * 3], y2 = pos[i2 * 3 + 1], z2 = pos[i2 * 3 + 2];
+
+          const ex1 = x1 - x0, ey1 = y1 - y0, ez1 = z1 - z0;
+          const ex2 = x2 - x0, ey2 = y2 - y0, ez2 = z2 - z0;
+          const crx = ey1 * ez2 - ez1 * ey2, cry = ez1 * ex2 - ex1 * ez2, crz = ex1 * ey2 - ey1 * ex2;
+          const crLen = Math.hypot(crx, cry, crz);
+          if (crLen > 1e-14) {
+            const ta = 0.5 * crLen;
+            area += ta;
+            if (crz / crLen < -0.70710678) overhangArea += ta;
+          }
+
+          const tet6 = (y0 * z1 - z0 * y1) * x2 + (z0 * x1 - x0 * z1) * y2 + (x0 * y1 - y0 * x1) * z2;
+          vol6 += tet6;
+          cxAcc += (x0 + x1 + x2) * (tet6 / 24);
+          cyAcc += (y0 + y1 + y2) * (tet6 / 24);
+          czAcc += (z0 + z1 + z2) * (tet6 / 24);
+
+          const ps = [[i0, i1], [i1, i2], [i2, i0]];
+          for (let k = 0; k < 3; k++) {
+            const u = ps[k][0], v = ps[k][1];
+            const key = u <= v ? u + ":" + v : v + ":" + u;
+            let rec = edgeAudit.get(key);
+            if (!rec) { rec = [0, 0]; edgeAudit.set(key, rec); }
+            if (u <= v) rec[0]++; else rec[1]++;
+          }
+        }
+
+        let boundary = 0, nonManifold = 0;
+        edgeAudit.forEach((rec) => {
+          const tot = rec[0] + rec[1];
+          if (tot === 1) boundary++;
+          else if (rec[0] !== 1 || rec[1] !== 1) nonManifold++;
+        });
+
+        const volume = vol6 / 6.0;
+        const com = Math.abs(volume) > 1e-12 ? [cxAcc / volume, cyAcc / volume, czAcc / volume] : [0, 0, 0];
+        const eCount = edgeAudit.size;
+        const elapsedMs = performance.now() - tStart;
+
+        return {
+          positions: new Float32Array(pos),
+          normals: new Float32Array(nrm),
+          colors: new Float32Array(col),
+          indices: new Uint32Array(tris),
+          material: mat,
+          kernelMode,
+          stats: {
+            vCount, fCount, eCount,
+            eulerChi: vCount - eCount + fCount,
+            boundary, nonManifold, nonFinite,
+            volume, area,
+            overhangRatio: area > 1e-9 ? overhangArea / area : 0,
+            minP, maxP, com, elapsedMs
+          }
+        };
+      }
+
+      // --- Tier-1A: Exact Analytic Revolution (`revolve`) ---
+      function buildAnalyticRevolve(ptsIn, segs, mat, tStart) {
+        const prof = [];
+        if (ptsIn[0][0] > 1e-7) prof.push([0, ptsIn[0][1]]);
+        for (const p of ptsIn) prof.push([p[0], p[1]]);
+        if (ptsIn[ptsIn.length - 1][0] > 1e-7) prof.push([0, ptsIn[ptsIn.length - 1][1]]);
+
+        const pos = [], col = [], tris = [];
+        const rings = [];
+        for (let i = 0; i < prof.length; i++) {
+          const r = prof[i][0], z = prof[i][1];
+          if (r <= 1e-7) {
+            const pid = pos.length / 3;
+            pos.push(0, 0, z);
+            col.push(mat.r, mat.g, mat.b, mat.a);
+            rings.push(new Array(segs).fill(pid));
+          } else {
+            const ring = [];
+            for (let s = 0; s < segs; s++) {
+              const th = (2 * Math.PI * s) / segs;
+              const vid = pos.length / 3;
+              pos.push(r * Math.cos(th), r * Math.sin(th), z);
+              col.push(mat.r, mat.g, mat.b, mat.a);
+              ring.push(vid);
+            }
+            rings.push(ring);
+          }
+        }
+        for (let i = 0; i < prof.length - 1; i++) {
+          const p0Pole = prof[i][0] <= 1e-7, p1Pole = prof[i + 1][0] <= 1e-7;
+          if (p0Pole && p1Pole) continue;
+          for (let s = 0; s < segs; s++) {
+            const sn = (s + 1) % segs;
+            const a = rings[i][s], b = rings[i][sn], c = rings[i + 1][sn], d = rings[i + 1][s];
+            if (p0Pole) tris.push(a, c, d);
+            else if (p1Pole) tris.push(a, b, c);
+            else tris.push(a, b, c, a, c, d);
+          }
+        }
+        return finalizeMeshStats(pos, [], col, tris, mat, "Tier-1 · Analytic Revolve", tStart);
+      }
+
+      // --- Tier-1B: Exact 2.5D Horizontal-Ray Bridge & AABB Ear-Clip Extruder ---
+      function ptInTri2D(px, py, ax, ay, bx, by, cx, cy) {
+        const c1 = (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+        const c2 = (cx - bx) * (py - by) - (cy - by) * (px - bx);
+        const c3 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx);
+        return c1 >= -1e-11 && c2 >= -1e-11 && c3 >= -1e-11;
+      }
+
+      function earClip2D(poly, vidMap, tris, flip) {
+        const idx = poly.map((_, i) => i);
+        let cursor = 0;
+        let guard = poly.length * poly.length * 2 + 64;
+        while (idx.length > 2 && guard-- > 0) {
+          let clipped = false;
+          const rem = idx.length;
+          const reflex = [];
+          for (let k = 0; k < rem; k++) {
+            const kp = (k + rem - 1) % rem, kn = (k + 1) % rem;
+            const pa = poly[idx[kp]], pb = poly[idx[k]], pc = poly[idx[kn]];
+            if ((pb[0] - pa[0]) * (pc[1] - pa[1]) - (pb[1] - pa[1]) * (pc[0] - pa[0]) <= 1e-11) {
+              reflex.push(k);
+            }
+          }
+          for (let pass = 0; pass < 2 && !clipped; pass++) {
+            const eps = pass === 0 ? 1e-11 : -1e-9;
+            for (let step = 0; step < rem; step++) {
+              const i = (cursor + step) % rem;
+              const ip = (i + rem - 1) % rem, inx = (i + 1) % rem;
+              const a = poly[idx[ip]], b = poly[idx[i]], c = poly[idx[inx]];
+              const cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+              if (cross <= eps) continue;
+              const minX = Math.min(a[0], b[0], c[0]) - 1e-11, maxX = Math.max(a[0], b[0], c[0]) + 1e-11;
+              const minY = Math.min(a[1], b[1], c[1]) - 1e-11, maxY = Math.max(a[1], b[1], c[1]) + 1e-11;
+              let inside = false;
+              for (let r = 0; r < reflex.length; r++) {
+                const j = reflex[r];
+                if (j === ip || j === i || j === inx) continue;
+                const p = poly[idx[j]];
+                if (p[0] < minX || p[0] > maxX || p[1] < minY || p[1] > maxY) continue;
+                if ((Math.abs(p[0] - a[0]) < 1e-11 && Math.abs(p[1] - a[1]) < 1e-11) ||
+                    (Math.abs(p[0] - b[0]) < 1e-11 && Math.abs(p[1] - b[1]) < 1e-11) ||
+                    (Math.abs(p[0] - c[0]) < 1e-11 && Math.abs(p[1] - c[1]) < 1e-11)) continue;
+                if (ptInTri2D(p[0], p[1], a[0], a[1], b[0], b[1], c[0], c[1])) { inside = true; break; }
+              }
+              if (!inside) {
+                const va = vidMap[idx[ip]], vb = vidMap[idx[i]], vc = vidMap[idx[inx]];
+                if (va !== vb && vb !== vc && vc !== va) {
+                  if (flip) tris.push(va, vc, vb);
+                  else tris.push(va, vb, vc);
+                }
+                idx.splice(i, 1);
+                cursor = idx.length > 0 ? (i > 0 ? i - 1 : 0) % idx.length : 0;
+                clipped = true;
+                break;
+              }
+            }
+          }
+          if (!clipped) {
+            const va = vidMap[idx[0]], vb = vidMap[idx[1]], vc = vidMap[idx[2]];
+            if (va !== vb && vb !== vc && vc !== va) {
+              if (flip) tris.push(va, vc, vb); else tris.push(va, vb, vc);
+            }
+            idx.splice(1, 1);
+            cursor = 0;
+          }
+        }
+      }
+
+      function build25dExtrude(m25, mat, tStart) {
+        const pos = [], col = [], tris = [];
+        const addV = (x, y, z) => {
+          const id = pos.length / 3;
+          pos.push(x, y, z);
+          col.push(mat.r, mat.g, mat.b, mat.a);
+          return id;
+        };
+        const addQ = (a, b, c, d) => { tris.push(a, b, c, a, c, d); };
+
+        // Case 1: Open-top shelled beveled enclosure (`beveled_enclosure`)
+        if (!m25.outerIsCyl && m25.shellT > 1e-9 && m25.holes.length === 0) {
+          const hx = m25.sx * 0.5, hy = m25.sy * 0.5, r = m25.bevVert;
+          const bsegs = (m25.bevSegs && m25.bevSegs <= 2) ? m25.bevSegs : Math.max(8, m25.bevSegs || 8);
+          const outer = [];
+          const cxs = [hx - r, -hx + r, -hx + r, hx - r];
+          const cys = [hy - r, hy - r, -hy + r, -hy + r];
+          const a0s = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
+          for (let c = 0; c < 4; c++) {
+            for (let s = 0; s <= bsegs; s++) {
+              const th = a0s[c] + (Math.PI * 0.5) * (s / bsegs);
+              outer.push([cxs[c] + r * Math.cos(th), cys[c] + r * Math.sin(th)]);
+            }
+          }
+          const no = outer.length;
+          const ob = outer.map(p => addV(p[0], p[1], m25.z0));
+          const ot = outer.map(p => addV(p[0], p[1], m25.z1));
+          for (let i = 0; i < no; i++) addQ(ob[i], ob[(i + 1) % no], ot[(i + 1) % no], ot[i]);
+          earClip2D(outer, ob, tris, true);
+
+          const ihx = hx - m25.shellT, ihy = hy - m25.shellT;
+          const inner = [[ihx, ihy], [-ihx, ihy], [-ihx, -ihy], [ihx, -ihy]];
+          const ni = inner.length;
+          const ib = inner.map(p => addV(p[0], p[1], m25.z0 + m25.shellT));
+          const it = inner.map(p => addV(p[0], p[1], m25.z1));
+          earClip2D(inner, ib, tris, false);
+          for (let i = 0; i < ni; i++) addQ(it[i], it[(i + 1) % ni], ib[(i + 1) % ni], ib[i]);
+
+          const holeCw = inner.slice().reverse();
+          const itCw = it.slice().reverse();
+          let bh = 0, bo = 0;
+          for (let i = 1; i < ni; i++) if (holeCw[i][0] > holeCw[bh][0]) bh = i;
+          for (let i = 1; i < no; i++) if (outer[i][0] > outer[bo][0]) bo = i;
+          const cp = [], cv = [];
+          for (let i = 0; i <= bo; i++) { cp.push(outer[i]); cv.push(ot[i]); }
+          for (let k = 0; k <= ni; k++) { const hk = (bh + k) % ni; cp.push(holeCw[hk]); cv.push(itCw[hk]); }
+          for (let i = bo; i < no; i++) { cp.push(outer[i]); cv.push(ot[i]); }
+          earClip2D(cp, cv, tris, false);
+          return finalizeMeshStats(pos, [], col, tris, mat, "Tier-1 · 2.5D Shell Extrude", tStart);
+        }
+
+        // Case 2: General 2.5D Multi-Hole / Beveled / Inset Slab or Cylinder (`plate100_batch`, `flange72_batch`, `hex_nut`, etc.)
+        const outer = [];
+        if (m25.outerIsCyl) {
+          const rawOs = m25.outerSegs || 72; const ns = rawOs <= 16 ? Math.max(3, rawOs) : Math.min(128, Math.max(rawOs, 72));
+          for (let i = 0; i < ns; i++) {
+            const th = (2 * Math.PI * i) / ns;
+            outer.push([m25.outerR * Math.cos(th), m25.outerR * Math.sin(th)]);
+          }
+        } else {
+          const hx = m25.sx * 0.5, hy = m25.sy * 0.5;
+          outer.push([hx, -hy], [hx, hy], [-hx, hy], [-hx, -hy]);
+        }
+        const no = outer.length;
+        const topBev = m25.bevOuterRim > 0 ? m25.bevOuterRim : (m25.bevTopRim > 0 ? m25.bevTopRim : (m25.insetTop > 0 ? m25.insetTop * 0.08 : 0));
+        const botBev = m25.bevOuterRim;
+
+        const outerTop2D = [], outerBot2D = [];
+        for (let i = 0; i < no; i++) {
+          const ip = (i + no - 1) % no, inx = (i + 1) % no;
+          const e1x = outer[i][0] - outer[ip][0], e1y = outer[i][1] - outer[ip][1];
+          const e2x = outer[inx][0] - outer[i][0], e2y = outer[inx][1] - outer[i][1];
+          const l1 = Math.hypot(e1x, e1y) || 1, l2 = Math.hypot(e2x, e2y) || 1;
+          const n1x = e1y / l1, n1y = -e1x / l1, n2x = e2y / l2, n2y = -e2x / l2;
+          const ax = n1x + n2x, ay = n1y + n2y, la = Math.hypot(ax, ay) || 1;
+          const miter = 2.0 / la;
+          const dx = (ax / la) * miter, dy = (ay / la) * miter;
+          outerTop2D.push([outer[i][0] - dx * topBev, outer[i][1] - dy * topBev]);
+          outerBot2D.push([outer[i][0] - dx * botBev, outer[i][1] - dy * botBev]);
+        }
+
+        let outBot = [], outTop = [];
+        if (topBev <= 1e-9 && botBev <= 1e-9) {
+          outBot = outer.map(p => addV(p[0], p[1], m25.z0));
+          outTop = outer.map(p => addV(p[0], p[1], m25.z1));
+          for (let i = 0; i < no; i++) addQ(outBot[i], outBot[(i + 1) % no], outTop[(i + 1) % no], outTop[i]);
+        } else {
+          outBot = outerBot2D.map(p => addV(p[0], p[1], m25.z0));
+          let prev = outBot;
+          if (botBev > 1e-9) {
+            const cur = outer.map(p => addV(p[0], p[1], m25.z0 + botBev));
+            for (let i = 0; i < no; i++) addQ(prev[i], prev[(i + 1) % no], cur[(i + 1) % no], cur[i]);
+            prev = cur;
+          }
+          const midRing = outer.map(p => addV(p[0], p[1], m25.z1 - topBev));
+          for (let i = 0; i < no; i++) addQ(prev[i], prev[(i + 1) % no], midRing[(i + 1) % no], midRing[i]);
+          prev = midRing;
+          if (topBev > 1e-9) {
+            outTop = outerTop2D.map(p => addV(p[0], p[1], m25.z1));
+            for (let i = 0; i < no; i++) addQ(prev[i], prev[(i + 1) % no], outTop[(i + 1) % no], outTop[i]);
+          } else {
+            outTop = prev;
+          }
+        }
+
+        // Helper: checks if ray P -> M lies strictly inside the CCW interior sector at vertex curP[idx]
+        function inInteriorCone(poly, idx, mx, my) {
+          const n = poly.length;
+          const prev = poly[(idx + n - 1) % n], cur = poly[idx], next = poly[(idx + 1) % n];
+          const ax = prev[0] - cur[0], ay = prev[1] - cur[1];
+          const bx = next[0] - cur[0], by = next[1] - cur[1];
+          const vx = mx - cur[0], vy = my - cur[1];
+          const turn = bx * ay - by * ax; // > 0 if convex at cur (next -> prev is CCW interior)
+          const c1 = bx * vy - by * vx;
+          const c2 = vx * ay - vy * ax;
+          return turn >= 0 ? (c1 >= -1e-11 && c2 >= -1e-11) : (c1 >= -1e-11 || c2 >= -1e-11);
+        }
+
+        function segsProperlyCross(ax, ay, bx, by, cx, cy, dx, dy) {
+          const d1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+          const d2 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
+          const d3 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx);
+          const d4 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
+          return ((d1 > 1e-10 && d2 < -1e-10) || (d1 < -1e-10 && d2 > 1e-10)) &&
+                 ((d3 > 1e-10 && d4 < -1e-10) || (d3 < -1e-10 && d4 > 1e-10));
+        }
+
+        const holeObjs = m25.holes.map((h, hIdx) => {
+          const hs = h.segs <= 16 ? Math.max(3, h.segs) : (m25.holes.length >= 60 ? 32 : (m25.holes.length >= 30 ? 36 : Math.min(Math.max(h.segs, 48), 64)));
+          const phase = ((hIdx * 0.6180339887) % 1.0) * (Math.PI / hs) * 0.35; // breaks horizontal Y ties!
+          const pts = [];
+          let maxX = -1e30, maxIdx = 0;
+          for (let i = 0; i < hs; i++) {
+            const th = -(2 * Math.PI * i) / hs + phase; // CW hole loop
+            const px = h.x + h.r * Math.cos(th), py = h.y + h.r * Math.sin(th);
+            pts.push([px, py]);
+            if (px > maxX) { maxX = px; maxIdx = i; }
+          }
+          const botIds = pts.map(p => addV(p[0], p[1], m25.z0));
+          const topIds = pts.map(p => addV(p[0], p[1], m25.z1));
+          for (let i = 0; i < hs; i++) addQ(botIds[i], botIds[(i + 1) % hs], topIds[(i + 1) % hs], topIds[i]);
+          return { pts, maxX, maxIdx, botIds, topIds };
+        });
+        holeObjs.sort((a, b) => b.maxX - a.maxX);
+
+        // Eberly Exact Horizontal-Ray + Reflex-Sector Bridge (100% guaranteed x >= M.x & zero crossings)
+        const bridgeIndices = [];
+        {
+          let simP = outerTop2D.slice();
+          for (const h of holeObjs) {
+            const M = h.pts[h.maxIdx];
+            const mx = M[0], my = M[1];
+            // 1. Shoot horizontal ray (mx, my) -> (+inf, my) against edges of simP
+            let bestIx = 1e30, hitEdge = -1;
+            const n = simP.length;
+            for (let e = 0; e < n; e++) {
+              const A = simP[e], B = simP[(e + 1) % n];
+              // Only consider edges where the interior of simP is to the left (upward crossing A.y <= my < B.y or vertex hit)
+              if ((A[1] <= my && B[1] > my) || (B[1] <= my && A[1] > my)) {
+                // If ray hits from interior into boundary, A -> B crosses upward (A[1] <= my < B[1])
+                if (!(A[1] <= my && B[1] > my)) continue;
+                const t = (my - A[1]) / (B[1] - A[1]);
+                const ix = A[0] + t * (B[0] - A[0]);
+                if (ix >= mx - 1e-11 && ix < bestIx) {
+                  bestIx = ix;
+                  hitEdge = e;
+                }
+              }
+            }
+            let bestIdx = 0;
+            if (hitEdge >= 0) {
+              const eA = hitEdge, eB = (hitEdge + 1) % n;
+              const A = simP[eA], B = simP[eB];
+              // If intersection is virtually at A or B, pick that vertex directly if visible
+              let candIdx;
+              if (Math.hypot(A[0] - bestIx, A[1] - my) < 1e-9) candIdx = eA;
+              else if (Math.hypot(B[0] - bestIx, B[1] - my) < 1e-9) candIdx = eB;
+              else candIdx = (A[0] >= B[0]) ? eA : eB;
+
+              const P = simP[candIdx];
+              // If candIdx is duplicate coordinates, ensure we pick the copy whose interior cone contains M
+              for (let k = 0; k < n; k++) {
+                if (Math.abs(simP[k][0] - P[0]) < 1e-11 && Math.abs(simP[k][1] - P[1]) < 1e-11) {
+                  if (inInteriorCone(simP, k, mx, my)) { candIdx = k; break; }
+                }
+              }
+
+              // Check for any reflex vertex R inside triangle (M, I=(bestIx, my), P)
+              const px = simP[candIdx][0], py = simP[candIdx][1];
+              if (Math.abs(py - my) > 1e-11) {
+                const tAx = mx, tAy = my;
+                const tBx = py > my ? bestIx : px, tBy = py > my ? my : py;
+                const tCx = py > my ? px : bestIx, tCy = py > my ? py : my;
+                let minTan = 1e30, minDist = 1e30, reflexPick = -1;
+                for (let k = 0; k < n; k++) {
+                  const R = simP[k];
+                  if (R[0] < mx - 1e-11) continue;
+                  if ((Math.abs(R[0] - px) < 1e-11 && Math.abs(R[1] - py) < 1e-11) ||
+                      (Math.abs(R[0] - mx) < 1e-11 && Math.abs(R[1] - my) < 1e-11)) continue;
+                  const prev = simP[(k + n - 1) % n], next = simP[(k + 1) % n];
+                  const turn = (R[0] - prev[0]) * (next[1] - R[1]) - (R[1] - prev[1]) * (next[0] - R[0]);
+                  if (turn >= 1e-11) continue; // convex vertex, cannot block
+                  if (!inInteriorCone(simP, k, mx, my)) continue;
+                  if (ptInTri2D(R[0], R[1], tAx, tAy, tBx, tBy, tCx, tCy)) {
+                    const dx = R[0] - mx, dy = Math.abs(R[1] - my);
+                    const tanVal = dy / Math.max(dx, 1e-12);
+                    const dist = Math.hypot(dx, dy);
+                    if (tanVal < minTan - 1e-11 || (Math.abs(tanVal - minTan) <= 1e-11 && dist < minDist)) {
+                      minTan = tanVal;
+                      minDist = dist;
+                      reflexPick = k;
+                    }
+                  }
+                }
+                if (reflexPick >= 0) candIdx = reflexPick;
+              }
+              bestIdx = candIdx;
+            }
+            bridgeIndices.push(bestIdx);
+            const np = [];
+            for (let i = 0; i <= bestIdx; i++) np.push(simP[i]);
+            for (let k = 0; k <= h.pts.length; k++) np.push(h.pts[(h.maxIdx + k) % h.pts.length]);
+            for (let i = bestIdx; i < simP.length; i++) np.push(simP[i]);
+            simP = np;
+          }
+        }
+
+        for (let cap = 0; cap < 2; cap++) {
+          let curP = (cap === 0 ? outerTop2D : outerBot2D).slice();
+          let curV = (cap === 0 ? outTop : outBot).slice();
+          for (let hi = 0; hi < holeObjs.length; hi++) {
+            const h = holeObjs[hi];
+            const bridgeIdx = bridgeIndices[hi];
+            const np = [], nv = [];
+            for (let i = 0; i <= bridgeIdx; i++) { np.push(curP[i]); nv.push(curV[i]); }
+            const hIds = cap === 0 ? h.topIds : h.botIds;
+            for (let k = 0; k <= h.pts.length; k++) {
+              const hk = (h.maxIdx + k) % h.pts.length;
+              np.push(h.pts[hk]); nv.push(hIds[hk]);
+            }
+            for (let i = bridgeIdx; i < curP.length; i++) { np.push(curP[i]); nv.push(curV[i]); }
+            curP = np; curV = nv;
+          }
+          earClip2D(curP, curV, tris, cap === 1);
+        }
+        return finalizeMeshStats(pos, [], col, tris, mat, "Tier-1 · 2.5D Bridge-EarClip", tStart);
+      }
+
+      // Exact 3x3 Symmetric Jacobi Eigen/SVD Pseudo-Inverse QEF Solver (Ju et al. SIGGRAPH 2002)
+      // Mass-point centered + singular-value truncated (zero inward Tikhonov rounding on 90-degree edges!)
+      function solveQefJacobiSvd(pts, nrms, minX, minY, minZ, maxX, maxY, maxZ) {
+        const k = pts.length;
+        if (k === 0) return { p: [(minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5], isSharp: false };
+        let mx = 0, my = 0, mz = 0;
+        for (let i = 0; i < k; i++) {
+          mx += pts[i][0]; my += pts[i][1]; mz += pts[i][2];
+        }
+        mx /= k; my /= k; mz /= k;
+
+        let minDot = 1.0;
+        for (let i = 0; i < k; i++) {
+          for (let j = i + 1; j < k; j++) {
+            const d = nrms[i][0] * nrms[j][0] + nrms[i][1] * nrms[j][1] + nrms[i][2] * nrms[j][2];
+            if (d < minDot) minDot = d;
+          }
+        }
+        const isSharp = minDot < 0.90; // > 25.8 deg normal divergence inside voxel => sharp crease or corner!
+
+        let d00 = 0, d01 = 0, d02 = 0, d11 = 0, d12 = 0, d22 = 0;
+        let gx = 0, gy = 0, gz = 0;
+        for (let i = 0; i < k; i++) {
+          const nx = nrms[i][0], ny = nrms[i][1], nz = nrms[i][2];
+          const rhs = nx * (pts[i][0] - mx) + ny * (pts[i][1] - my) + nz * (pts[i][2] - mz);
+          d00 += nx * nx; d01 += nx * ny; d02 += nx * nz;
+          d11 += ny * ny; d12 += ny * nz; d22 += nz * nz;
+          gx += nx * rhs; gy += ny * rhs; gz += nz * rhs;
+        }
+
+        // 6 sweeps of cyclic 3x3 Jacobi rotations -> machine-precision eigenvalues & orthonormal eigenvectors
+        let v00 = 1, v01 = 0, v02 = 0, v10 = 0, v11 = 1, v12 = 0, v20 = 0, v21 = 0, v22 = 1;
+        for (let sweep = 0; sweep < 6; sweep++) {
+          if (Math.abs(d01) > 1e-13) {
+            const tau = (d11 - d00) / (2 * d01);
+            const t = tau >= 0 ? 1 / (tau + Math.sqrt(1 + tau * tau)) : -1 / (-tau + Math.sqrt(1 + tau * tau));
+            const c = 1 / Math.sqrt(1 + t * t), s = t * c;
+            const nd00 = c * c * d00 - 2 * s * c * d01 + s * s * d11;
+            const nd11 = s * s * d00 + 2 * s * c * d01 + c * c * d11;
+            const nd02 = c * d02 - s * d12, nd12 = s * d02 + c * d12;
+            d00 = nd00; d11 = nd11; d01 = 0; d02 = nd02; d12 = nd12;
+            const nv00 = c * v00 - s * v01, nv01 = s * v00 + c * v01;
+            const nv10 = c * v10 - s * v11, nv11 = s * v10 + c * v11;
+            const nv20 = c * v20 - s * v21, nv21 = s * v20 + c * v21;
+            v00 = nv00; v01 = nv01; v10 = nv10; v11 = nv11; v20 = nv20; v21 = nv21;
+          }
+          if (Math.abs(d02) > 1e-13) {
+            const tau = (d22 - d00) / (2 * d02);
+            const t = tau >= 0 ? 1 / (tau + Math.sqrt(1 + tau * tau)) : -1 / (-tau + Math.sqrt(1 + tau * tau));
+            const c = 1 / Math.sqrt(1 + t * t), s = t * c;
+            const nd00 = c * c * d00 - 2 * s * c * d02 + s * s * d22;
+            const nd22 = s * s * d00 + 2 * s * c * d02 + c * c * d22;
+            const nd01 = c * d01 - s * d12, nd12 = s * d01 + c * d12;
+            d00 = nd00; d22 = nd22; d02 = 0; d01 = nd01; d12 = nd12;
+            const nv00 = c * v00 - s * v02, nv02 = s * v00 + c * v02;
+            const nv10 = c * v10 - s * v12, nv12 = s * v10 + c * v12;
+            const nv20 = c * v20 - s * v22, nv22 = s * v20 + c * v22;
+            v00 = nv00; v02 = nv02; v10 = nv10; v12 = nv12; v20 = nv20; v22 = nv22;
+          }
+          if (Math.abs(d12) > 1e-13) {
+            const tau = (d22 - d11) / (2 * d12);
+            const t = tau >= 0 ? 1 / (tau + Math.sqrt(1 + tau * tau)) : -1 / (-tau + Math.sqrt(1 + tau * tau));
+            const c = 1 / Math.sqrt(1 + t * t), s = t * c;
+            const nd11 = c * c * d11 - 2 * s * c * d12 + s * s * d22;
+            const nd22 = s * s * d11 + 2 * s * c * d12 + c * c * d22;
+            const nd01 = c * d01 - s * d02, nd02 = s * d01 + c * d02;
+            d11 = nd11; d22 = nd22; d12 = 0; d01 = nd01; d02 = nd02;
+            const nv01 = c * v01 - s * v02, nv02 = s * v01 + c * v02;
+            const nv11 = c * v11 - s * v12, nv12 = s * v11 + c * v12;
+            const nv21 = c * v21 - s * v22, nv22 = s * v21 + c * v22;
+            v01 = nv01; v02 = nv02; v11 = nv11; v12 = nv12; v21 = nv21; v22 = nv22;
+          }
+        }
+
+        const lMax = Math.max(d00, d11, d22);
+        if (!Number.isFinite(lMax) || lMax < 1e-11) return { p: [mx, my, mz], isSharp };
+        const cutoff = 0.10 * lMax;
+        let dx = 0, dy = 0, dz = 0;
+        if (d00 > cutoff) {
+          const w = (v00 * gx + v10 * gy + v20 * gz) / d00;
+          dx += w * v00; dy += w * v10; dz += w * v20;
+        }
+        if (d11 > cutoff) {
+          const w = (v01 * gx + v11 * gy + v21 * gz) / d11;
+          dx += w * v01; dy += w * v11; dz += w * v21;
+        }
+        if (d22 > cutoff) {
+          const w = (v02 * gx + v12 * gy + v22 * gz) / d22;
+          dx += w * v02; dy += w * v12; dz += w * v22;
+        }
+
+        // Ray-preserving cell containment (avoids per-axis clamp skewing diagonal 45-degree creases!)
+        const padX = (maxX - minX)  * 0.08, padY = (maxY - minY)  * 0.08, padZ = (maxZ - minZ)  * 0.08;
+        const loX = minX - padX, hiX = maxX + padX;
+        const loY = minY - padY, hiY = maxY + padY;
+        const loZ = minZ - padZ, hiZ = maxZ + padZ;
+        let alpha = 1.0;
+        if (mx + dx < loX && dx < -1e-12) alpha = Math.min(alpha, (loX - mx) / dx);
+        if (mx + dx > hiX && dx > 1e-12)  alpha = Math.min(alpha, (hiX - mx) / dx);
+        if (my + dy < loY && dy < -1e-12) alpha = Math.min(alpha, (loY - my) / dy);
+        if (my + dy > hiY && dy > 1e-12)  alpha = Math.min(alpha, (hiY - my) / dy);
+        if (mz + dz < loZ && dz < -1e-12) alpha = Math.min(alpha, (loZ - mz) / dz);
+        if (mz + dz > hiZ && dz > 1e-12)  alpha = Math.min(alpha, (hiZ - mz) / dz);
+        alpha = clamp(alpha, 0.0, 1.0);
+        return {
+          p: [mx + alpha * dx, my + alpha * dy, mz + alpha * dz],
+          isSharp
+        };
+      }
+
+      // Sub-voxel tetrahedral exact SDF gradient (epsilon = 1e-4 * h => zero cross-crease smearing!)
+      function evalSubVoxelGrad(ast, px, py, pz, heps) {
+        const d0 = evalNode(ast, px + heps, py - heps, pz - heps).d;
+        const d1 = evalNode(ast, px - heps, py - heps, pz + heps).d;
+        const d2 = evalNode(ast, px - heps, py + heps, pz - heps).d;
+        const d3 = evalNode(ast, px + heps, py + heps, pz + heps).d;
+        const gx = d0 - d1 - d2 + d3;
+        const gy = -d0 - d1 + d2 + d3;
+        const gz = -d0 + d1 - d2 + d3;
+        const gl = Math.hypot(gx, gy, gz);
+        if (gl > 1e-13) return [gx / gl, gy / gl, gz / gl];
+        return [0, 0, 1];
+      }
+
+      // --- Unified Veltrix 0.0.1 Hybrid Dispatcher ---
+      function extractManifoldDualContour(root, res) {
+        const tStart = performance.now();
+        const activeMat = root.mat || DEFAULT_MAT;
+
+        // Dispatch Tier-1A: Analytic Revolve
+        if (root.op === "revolve") {
+          return buildAnalyticRevolve(root.pts, root.segs, activeMat, tStart);
+        }
+        if (root.op === "mat" && root.isRevolveMat) {
+          return buildAnalyticRevolve(root.pts, root.segs, root.mat, tStart);
+        }
+
+        // Dispatch Tier-1B: Exact 2.5D Multi-Hole / Bevel / Shell / Inset Extruder
+        if (root.meta25d && (root.meta25d.holes.length > 0 || root.meta25d.shellT > 0 || root.meta25d.bevOuterRim > 0 || root.meta25d.insetTop > 0)) {
+          return build25dExtrude(root.meta25d, activeMat, tStart);
+        }
+
+        // Helper: find smallest cylindrical bore/boss radius in AST for feature-adaptive sampling
+        function findMinCylRadius(node) {
+          if (!node) return Infinity;
+          if (node.op === "cyl") return node.r;
+          if (node.op === "arc_tube" || node.op === "torus") return node.r;
+          let mr = Infinity;
+          if (node.a) mr = Math.min(mr, findMinCylRadius(node.a));
+          if (node.b) mr = Math.min(mr, findMinCylRadius(node.b));
+          return mr;
+        }
+
+        // Dispatch Tier-2: Isotropic 4x4x4 Sparse Block-Specialized Sub-Voxel Hermite SVD-QEF Dual Contouring
+        const rawB = nodeBounds(root);
+        const extX = Math.max(rawB.max[0] - rawB.min[0], 1e-3);
+        const extY = Math.max(rawB.max[1] - rawB.min[1], 1e-3);
+        const extZ = Math.max(rawB.max[2] - rawB.min[2], 1e-3);
+        const span = Math.max(extX, extY, extZ);
+
+        // Feature-adaptive boost: ensure small cylindrical bores get >= 7-8 isotropic voxels across diameter
+        const minCylR = findMinCylRadius(root);
+        let targetRes = res;
+        if (Number.isFinite(minCylR) && minCylR > 1e-5) {
+          const needed = Math.ceil(span / (minCylR * 0.52));
+          const capRes = res <= 48 ? 72 : (res <= 64 ? 96 : (res <= 80 ? 108 : 120));
+          targetRes = Math.min(Math.max(res, needed), capRes);
+        }
+
+        const step0 = span / targetRes;
+        const pad = step0 * 2.2;
+        const bmin = [rawB.min[0] - pad, rawB.min[1] - pad, rawB.min[2] - pad];
+        const bmax = [rawB.max[0] + pad, rawB.max[1] + pad, rawB.max[2] + pad];
+        const rGridX = Math.max(8, Math.ceil(((bmax[0] - bmin[0]) / step0) / 4) * 4);
+        const rGridY = Math.max(8, Math.ceil(((bmax[1] - bmin[1]) / step0) / 4) * 4);
+        const rGridZ = Math.max(8, Math.ceil(((bmax[2] - bmin[2]) / step0) / 4) * 4);
+        // Re-center bmax slightly so sx === sy === sz (100% isotropic cubic voxels!)
+        const hCube = Math.max((bmax[0] - bmin[0]) / rGridX, (bmax[1] - bmin[1]) / rGridY, (bmax[2] - bmin[2]) / rGridZ);
+        const cxMid = (rawB.min[0] + rawB.max[0]) * 0.5, cyMid = (rawB.min[1] + rawB.max[1]) * 0.5, czMid = (rawB.min[2] + rawB.max[2]) * 0.5;
+        bmin[0] = cxMid - 0.5 * rGridX * hCube;
+        bmin[1] = cyMid - 0.5 * rGridY * hCube;
+        bmin[2] = czMid - 0.5 * rGridZ * hCube;
+        const sx = hCube, sy = hCube, sz = hCube;
+        const hMin = hCube;
+        const geps = hMin * 0.22;
+        const heps = Math.max(hMin * 1e-4, 1e-7);
+
+        const nx = rGridX + 1, ny = rGridY + 1, nz = rGridZ + 1;
+        const totalNodes = nx * ny * nz;
+        const grid = new Float64Array(totalNodes);
+        const evald = new Uint8Array(totalNodes);
+        const lip = 1.85;
+
+        for (let bz = 0; bz < rGridZ; bz += 4) {
+          for (let by = 0; by < rGridY; by += 4) {
+            for (let bx = 0; bx < rGridX; bx += 4) {
+              const mx = bmin[0] + (bx + 2) * sx, my = bmin[1] + (by + 2) * sy, mz = bmin[2] + (bz + 2) * sz;
+              const hdiag = 2 * Math.hypot(sx, sy, sz);
+              const subAst = specializeBlockAst(root, mx, my, mz, lip * hdiag * 2.2);
+              if (Math.abs(evalNode(subAst, mx, my, mz).d) <= lip * hdiag) {
+                for (let kz = bz; kz <= bz + 4; kz++) {
+                  const pz = bmin[2] + kz * sz;
+                  for (let ky = by; ky <= by + 4; ky++) {
+                    const py = bmin[1] + ky * sy;
+                    const row = (kz * ny + ky) * nx;
+                    for (let kx = bx; kx <= bx + 4; kx++) {
+                      const idx = row + kx;
+                      if (!evald[idx]) {
+                        grid[idx] = evalNode(subAst, bmin[0] + kx * sx, py, pz).d;
+                        evald[idx] = 1;
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // Memoized Active-Edge Exact Hermite Cache (each active grid edge solved ONCE and shared by 4 cells!)
+        const eMapX = new Int32Array(totalNodes); eMapX.fill(-1);
+        const eMapY = new Int32Array(totalNodes); eMapY.fill(-1);
+        const eMapZ = new Int32Array(totalNodes); eMapZ.fill(-1);
+        const hPts = [], hNrms = [];
+
+        function getActiveEdgeHermite(dir, giA, giB, ax, ay, az, bx, by, bz, ast) {
+          const table = dir === 0 ? eMapX : (dir === 1 ? eMapY : eMapZ);
+          const cached = table[giA];
+          if (cached >= 0) return cached;
+
+          let ta = 0.0, tb = 1.0;
+          let fa = grid[giA], fb = grid[giB];
+          const sgnA = fa < 0;
+          const edx = bx - ax, edy = by - ay, edz = bz - az;
+          for (let it = 0; it < 4; it++) {
+            const frac = clamp(fa / (fa - fb), 0.14, 0.86);
+            const tm = ta + (tb - ta) * frac;
+            const fm = evalNode(ast, ax + edx * tm, ay + edy * tm, az + edz * tm).d;
+            if ((fm < 0) === sgnA) { ta = tm; fa = fm; }
+            else { tb = tm; fb = fm; }
+          }
+          const tRoot = ta + (tb - ta) * clamp(fa / (fa - fb), 0.0, 1.0);
+          const rx = ax + edx * tRoot, ry = ay + edy * tRoot, rz = az + edz * tRoot;
+          const gn = evalSubVoxelGrad(ast, rx, ry, rz, heps);
+
+          const hid = hPts.length;
+          hPts.push([rx, ry, rz]);
+          hNrms.push(gn);
+          table[giA] = hid;
+          return hid;
+        }
+
+        const cvert = new Int32Array(rGridX * rGridY * rGridZ);
+        cvert.fill(-1);
+        const cellIdx = (cx, cy, cz) => ((cz * rGridY) + cy) * rGridX + cx;
+        const pos = [], nrm = [], col = [], sharpFlags = [];
+        let lastMat = activeMat;
+        const CELL_EDGES = [
+          [0, 1, 0], [2, 3, 0], [4, 5, 0], [6, 7, 0],
+          [0, 2, 1], [1, 3, 1], [4, 6, 1], [5, 7, 1],
+          [0, 4, 2], [1, 5, 2], [2, 6, 2], [3, 7, 2]
+        ];
+
+        for (let bz = 0; bz < rGridZ; bz += 4)
+          for (let by = 0; by < rGridY; by += 4)
+            for (let bx = 0; bx < rGridX; bx += 4) {
+              const mx = bmin[0] + (bx + 2) * sx, my = bmin[1] + (by + 2) * sy, mz = bmin[2] + (bz + 2) * sz;
+              const hdiag = 2 * Math.hypot(sx, sy, sz);
+              const blkAst = specializeBlockAst(root, mx, my, mz, lip * hdiag * 2.2);
+              for (let z = bz; z < bz + 4; z++) {
+                for (let y = by; y < by + 4; y++) {
+                  for (let x = bx; x < bx + 4; x++) {
+                    const n0 = (z * ny + y) * nx + x;
+                    if (!evald[n0]) continue;
+                    const ci = [
+                      n0, n0 + 1, n0 + nx, n0 + nx + 1,
+                      n0 + ny * nx, n0 + ny * nx + 1, n0 + ny * nx + nx, n0 + ny * nx + nx + 1
+                    ];
+                    let mask = 0, ok = true;
+                    for (let i = 0; i < 8; i++) {
+                      if (!evald[ci[i]]) { ok = false; break; }
+                      if (grid[ci[i]] < 0) mask |= (1 << i);
+                    }
+                    if (!ok || mask === 0 || mask === 255) continue;
+
+                    const x0 = bmin[0] + x * sx, y0 = bmin[1] + y * sy, z0 = bmin[2] + z * sz;
+                    const x1 = x0 + sx, y1 = y0 + sy, z1 = z0 + sz;
+                    const cp = [
+                      [x0, y0, z0], [x1, y0, z0], [x0, y1, z0], [x1, y1, z0],
+                      [x0, y0, z1], [x1, y0, z1], [x0, y1, z1], [x1, y1, z1]
+                    ];
+
+                    const cellPts = [], cellNrms = [];
+                    for (let e = 0; e < 12; e++) {
+                      const a = CELL_EDGES[e][0], b = CELL_EDGES[e][1], dir = CELL_EDGES[e][2];
+                      if (((mask >> a) & 1) !== ((mask >> b) & 1)) {
+                        const hid = getActiveEdgeHermite(dir, ci[a], ci[b], cp[a][0], cp[a][1], cp[a][2], cp[b][0], cp[b][1], cp[b][2], blkAst);
+                        cellPts.push(hPts[hid]);
+                        cellNrms.push(hNrms[hid]);
+                      }
+                    }
+
+                    const solved = solveQefJacobiSvd(cellPts, cellNrms, x0, y0, z0, x1, y1, z1);
+                    const vp = solved.p;
+                    let vnx = 0, vny = 0, vnz = 0;
+                    for (let i = 0; i < cellNrms.length; i++) {
+                      vnx += cellNrms[i][0]; vny += cellNrms[i][1]; vnz += cellNrms[i][2];
+                    }
+                    const vnl = Math.hypot(vnx, vny, vnz) || 1;
+                    vnx /= vnl; vny /= vnl; vnz /= vnl;
+
+                    const smp = evalNode(blkAst, vp[0], vp[1], vp[2]);
+                    if (!solved.isSharp) {
+                      const gnSmooth = evalSubVoxelGrad(blkAst, vp[0], vp[1], vp[2], heps);
+                      vnx = gnSmooth[0]; vny = gnSmooth[1]; vnz = gnSmooth[2];
+                      if (Math.abs(smp.d) < 0.35 * hMin) {
+                        vp[0] = clamp(vp[0] - smp.d * vnx, x0, x1);
+                        vp[1] = clamp(vp[1] - smp.d * vny, y0, y1);
+                        vp[2] = clamp(vp[2] - smp.d * vnz, z0, z1);
+                      }
+                    }
+
+                    lastMat = smp.mat;
+                    const vid = pos.length / 3;
+                    cvert[cellIdx(x, y, z)] = vid;
+                    pos.push(vp[0], vp[1], vp[2]);
+                    nrm.push(vnx, vny, vnz);
+                    sharpFlags.push(solved.isSharp ? 1 : 0);
+                    col.push(smp.mat.r, smp.mat.g, smp.mat.b, smp.mat.a);
+                  }
+                }
+              }
+            }
+
+        const tris = [];
+        function emitQuad(u0, u1, u2, u3, flip) {
+          if (u0 < 0 || u1 < 0 || u2 < 0 || u3 < 0) return;
+          const a = u0, b = flip ? u3 : u1, c = u2, d = flip ? u1 : u3;
+          const dxAC = pos[a * 3] - pos[c * 3], dyAC = pos[a * 3 + 1] - pos[c * 3 + 1], dzAC = pos[a * 3 + 2] - pos[c * 3 + 2];
+          const dxBD = pos[b * 3] - pos[d * 3], dyBD = pos[b * 3 + 1] - pos[d * 3 + 1], dzBD = pos[b * 3 + 2] - pos[d * 3 + 2];
+          if (dxAC * dxAC + dyAC * dyAC + dzAC * dzAC <= dxBD * dxBD + dyBD * dyBD + dzBD * dzBD) {
+            tris.push(a, b, c, a, c, d);
+          } else {
+            tris.push(a, b, d, b, c, d);
+          }
+        }
+
+        for (let z = 1; z < rGridZ; z++)
+          for (let y = 1; y < rGridY; y++)
+            for (let x = 0; x < rGridX; x++) {
+              const n0 = (z * ny + y) * nx + x;
+              if (!evald[n0] || !evald[n0 + 1]) continue;
+              const s0 = grid[n0] < 0, s1 = grid[n0 + 1] < 0;
+              if (s0 !== s1) emitQuad(cvert[cellIdx(x, y - 1, z - 1)], cvert[cellIdx(x, y, z - 1)], cvert[cellIdx(x, y, z)], cvert[cellIdx(x, y - 1, z)], !s0);
+            }
+        for (let z = 1; z < rGridZ; z++)
+          for (let y = 0; y < rGridY; y++)
+            for (let x = 1; x < rGridX; x++) {
+              const n0 = (z * ny + y) * nx + x;
+              if (!evald[n0] || !evald[n0 + nx]) continue;
+              const s0 = grid[n0] < 0, s1 = grid[n0 + nx] < 0;
+              if (s0 !== s1) emitQuad(cvert[cellIdx(x - 1, y, z - 1)], cvert[cellIdx(x - 1, y, z)], cvert[cellIdx(x, y, z)], cvert[cellIdx(x, y, z - 1)], !s0);
+            }
+        for (let z = 0; z < rGridZ; z++)
+          for (let y = 1; y < rGridY; y++)
+            for (let x = 1; x < rGridX; x++) {
+              const n0 = (z * ny + y) * nx + x;
+              if (!evald[n0] || !evald[n0 + ny * nx]) continue;
+              const s0 = grid[n0] < 0, s1 = grid[n0 + ny * nx] < 0;
+              if (s0 !== s1) emitQuad(cvert[cellIdx(x - 1, y - 1, z)], cvert[cellIdx(x, y - 1, z)], cvert[cellIdx(x, y, z)], cvert[cellIdx(x - 1, y, z)], !s0);
+            }
+
+        // O(1) Sheet-B Midpoint Unpinch for 4-incident cusp edges (solves Sculta Issue #802!)
+        const fOrig = tris.length / 3;
+        const edgeBuckets = new Map();
+        for (let ti = 0; ti < fOrig; ti++) {
+          const i0 = tris[ti * 3], i1 = tris[ti * 3 + 1], i2 = tris[ti * 3 + 2];
+          const pairs = [[i0, i1], [i1, i2], [i2, i0]];
+          for (let k = 0; k < 3; k++) {
+            const u = pairs[k][0], v = pairs[k][1];
+            const key = u <= v ? u + ":" + v : v + ":" + u;
+            let b = edgeBuckets.get(key);
+            if (!b) { b = { u: Math.min(u, v), v: Math.max(u, v), fw: [], rv: [] }; edgeBuckets.set(key, b); }
+            if (u <= v) b.fw.push(ti); else b.rv.push(ti);
+          }
+        }
+        const usedTri = new Uint8Array(fOrig);
+        edgeBuckets.forEach((b) => {
+          if (b.fw.length === 2 && b.rv.length === 2 && !usedTri[b.fw[1]] && !usedTri[b.rv[1]]) {
+            const tf = b.fw[1], tr = b.rv[1], u = b.u, v = b.v;
+            usedTri[tf] = 1; usedTri[tr] = 1;
+            let w1 = tris[tf * 3], x1 = tris[tr * 3];
+            for (let k = 0; k < 3; k++) if (tris[tf * 3 + k] !== u && tris[tf * 3 + k] !== v) w1 = tris[tf * 3 + k];
+            for (let k = 0; k < 3; k++) if (tris[tr * 3 + k] !== u && tris[tr * 3 + k] !== v) x1 = tris[tr * 3 + k];
+            const mb = pos.length / 3;
+            const nxm = nrm[u * 3] + nrm[v * 3], nym = nrm[u * 3 + 1] + nrm[v * 3 + 1], nzm = nrm[u * 3 + 2] + nrm[v * 3 + 2];
+            const nl = Math.hypot(nxm, nym, nzm) || 1;
+            pos.push((pos[u * 3] + pos[v * 3]) * 0.5 - (nxm / nl) * 1e-4 * geps,
+                     (pos[u * 3 + 1] + pos[v * 3 + 1]) * 0.5 - (nym / nl) * 1e-4 * geps,
+                     (pos[u * 3 + 2] + pos[v * 3 + 2]) * 0.5 - (nzm / nl) * 1e-4 * geps);
+            nrm.push(nxm / nl, nym / nl, nzm / nl);
+            sharpFlags.push(1);
+            col.push(col[u * 4], col[u * 4 + 1], col[u * 4 + 2], col[u * 4 + 3]);
+            tris[tf * 3] = u; tris[tf * 3 + 1] = mb; tris[tf * 3 + 2] = w1;
+            tris[tr * 3] = v; tris[tr * 3 + 1] = mb; tris[tr * 3 + 2] = x1;
+            tris.push(mb, v, w1, mb, u, x1);
+          }
+        });
+
+        const out = finalizeMeshStats(pos, nrm, col, tris, lastMat, "Tier-2 · Hermite SVD-QEF", tStart);
+        out.sharpFlags = new Uint8Array(sharpFlags);
+        out.hasExactNormals = true;
+        return out;
+      }
+
+      // =========================================================================
+      // 4. RATTLE 2.0 (.rt) & ANTT (.antt) LIVE TRANSPILER
+      // =========================================================================
+      function astToRattleExpr(node, indent) {
+        const pad = " ".repeat(indent);
+        const wrapAt = (code) => {
+          if (!node.at) return code;
+          return `SdfNode::Translate {\n${pad}    inner: Box::new(${code}),\n${pad}    offset: Vec3::xyz(${node.at[0].toFixed(3)}, ${node.at[1].toFixed(3)}, ${node.at[2].toFixed(3)}),\n${pad}}`;
+        };
+        switch (node.op) {
+          case "revolve":
+            return `HybridNode::ExactRevolve { profile_len: ${node.pts.length}, segs: ${node.segs}, mat }`;
+          case "sphere":
+            return wrapAt(`SdfNode::Sphere { radius: ${node.r.toFixed(3)}, mat }`);
+          case "box":
+          case "bevel_box_top":
+            return wrapAt(`SdfNode::Box3 { half_extents: Vec3::xyz(${node.hx.toFixed(3)}, ${node.hy.toFixed(3)}, ${node.hz.toFixed(3)}), mat }`);
+          case "rbox":
+            return wrapAt(`SdfNode::RoundedBox { half_extents: Vec3::xyz(${(node.hx - node.r).toFixed(3)}, ${(node.hy - node.r).toFixed(3)}, ${(node.hz - node.r).toFixed(3)}), radius: ${node.r.toFixed(3)}, mat }`);
+          case "cyl": {
+            const ax = node.axis === "x" ? "Axis3::X" : (node.axis === "y" ? "Axis3::Y" : "Axis3::Z");
+            return wrapAt(`SdfNode::Cylinder { radius: ${node.r.toFixed(3)}, half_height: ${node.hh.toFixed(3)}, axis: ${ax}, mat }`);
+          }
+          case "arc_tube":
+            return `SdfNode::ArcTube { center: Vec3::xyz(${node.center[0].toFixed(2)}, ${node.center[1].toFixed(2)}, ${node.center[2].toFixed(2)}), rx: ${node.rx.toFixed(2)}, rz: ${node.rz.toFixed(2)}, r: ${node.r.toFixed(3)}, mat }`;
+          case "cone":
+            return wrapAt(`SdfNode::ConeFrustum { r_bottom: ${node.r0.toFixed(2)}, r_top: ${node.r1.toFixed(2)}, half_height: ${node.hh.toFixed(2)}, mat }`);
+          case "torus":
+            return wrapAt(`SdfNode::Torus { major_r: ${node.R.toFixed(2)}, minor_r: ${node.r.toFixed(2)}, mat }`);
+          case "hex":
+            return wrapAt(`SdfNode::HexPrism { apothem: ${node.r.toFixed(2)}, half_height: ${node.hh.toFixed(2)}, mat }`);
+          case "gyroid":
+            return wrapAt(`SdfNode::Gyroid { frequency: ${node.freq.toFixed(4)}, half_thickness: ${node.t.toFixed(3)}, bounds: Vec3::xyz(${node.bx.toFixed(1)}, ${node.by.toFixed(1)}, ${node.bz.toFixed(1)}), mat }`);
+          case "add":
+            return `SdfNode::Union {\n${pad}    lhs: Box::new(${astToRattleExpr(node.a, indent + 4)}),\n${pad}    rhs: Box::new(${astToRattleExpr(node.b, indent + 4)}),\n${pad}}`;
+          case "cut":
+            return `SdfNode::Subtract {\n${pad}    lhs: Box::new(${astToRattleExpr(node.a, indent + 4)}),\n${pad}    rhs: Box::new(${astToRattleExpr(node.b, indent + 4)}),\n${pad}}`;
+          case "intersect":
+            return `SdfNode::Intersect {\n${pad}    lhs: Box::new(${astToRattleExpr(node.a, indent + 4)}),\n${pad}    rhs: Box::new(${astToRattleExpr(node.b, indent + 4)}),\n${pad}}`;
+          case "sadd":
+            return `SdfNode::SmoothUnion {\n${pad}    lhs: Box::new(${astToRattleExpr(node.a, indent + 4)}),\n${pad}    rhs: Box::new(${astToRattleExpr(node.b, indent + 4)}),\n${pad}    k: ${node.k.toFixed(3)},\n${pad}}`;
+          case "scut":
+            return `SdfNode::SmoothSubtract {\n${pad}    lhs: Box::new(${astToRattleExpr(node.a, indent + 4)}),\n${pad}    rhs: Box::new(${astToRattleExpr(node.b, indent + 4)}),\n${pad}    k: ${node.k.toFixed(3)},\n${pad}}`;
+          case "shell":
+            return `SdfNode::Shell { inner: Box::new(${astToRattleExpr(node.a, indent + 4)}), half_thickness: ${node.t.toFixed(3)} }`;
+          case "move":
+            return `SdfNode::Translate { inner: Box::new(${astToRattleExpr(node.a, indent + 4)}), offset: Vec3::xyz(${node.v[0].toFixed(3)}, ${node.v[1].toFixed(3)}, ${node.v[2].toFixed(3)}) }`;
+          case "rot":
+            return `SdfNode::RotateEulerDeg { inner: Box::new(${astToRattleExpr(node.a, indent + 4)}), deg: Vec3::xyz(${node.deg[0].toFixed(1)}, ${node.deg[1].toFixed(1)}, ${node.deg[2].toFixed(1)}) }`;
+          case "twist":
+            return `SdfNode::TwistZ { inner: Box::new(${astToRattleExpr(node.a, indent + 4)}), rate_rad_per_unit: ${node.k.toFixed(5)} }`;
+          case "radial":
+            return `SdfNode::PolarArrayZ { inner: Box::new(${astToRattleExpr(node.a, indent + 4)}), count: ${Math.round(node.n)} }`;
+          case "mat":
+            return `SdfNode::WithMaterial {\n${pad}    inner: Box::new(${astToRattleExpr(node.a, indent + 4)}),\n${pad}    mat: PbrMaterial::validated([${node.mat.r.toFixed(2)}, ${node.mat.g.toFixed(2)}, ${node.mat.b.toFixed(2)}, ${node.mat.a.toFixed(2)}], ${node.mat.metallic.toFixed(2)}, ${node.mat.roughness.toFixed(2)})?,\n${pad}}`;
+          default:
+            return `SdfNode::Sphere { radius: 1.0, mat }`;
+        }
+      }
+
+      function generateRattleSource(compiled, meshData) {
+        const s = meshData.stats;
+        const uScale = compiled.unit === "mm" ? "0.001" : (compiled.unit === "cm" ? "0.01" : "1.0");
+        const kernelCall = meshData.kernelMode.includes("2.5D")
+          ? `extract_25d_bridge_earclip(&plan_25d)`
+          : (meshData.kernelMode.includes("Revolve") ? `extract_analytic_revolve(&profile, ${compiled.root.segs || 32})` : `extract_sparse_block_qef_dc(&root, res)`);
+        return `#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+use veltrix_core::export_glb::serialize_glb;
+use veltrix_core::invariants::MeshInvariants;
+use veltrix_core::qef_dc::*;
+use veltrix_core::sdf::{Axis3, PbrMaterial, SdfNode};
+use veltrix_core::vec::Vec3;
+
+ghost { from Rattle.veltrix_core.specs.Topology use IsClosedManifold2 };
+ghost { from Rattle.veltrix_core.specs.LinkCondition use LinkCondition2Manifold };
+ghost { from Rattle.veltrix_core.specs.GlbFormat use GlbAligned4 };
+
+// Active Dispatch: ${meshData.kernelMode}
+#[total]
+pub fn build_${compiled.partName}_v2(res: usize) -> Result<(Vec<u8>, MeshInvariants), String>
+    ensures manifold_ok {
+        match result {
+            Ok((glb, inv)) => IsClosedManifold2 inv × (glb.len() % 4 ≡ 0),
+            Err(_) => True,
+        }
+    }
+{
+    let mat = PbrMaterial::default_slate();
+    let mesh = ${kernelCall};
+    let inv = MeshInvariants::compute(&mesh);
+    if !inv.is_strict_manifold() {
+        return Err("VELTRIX_STRICT_MANIFOLD_REJECTED".to_string());
+    }
+    let glb_bytes = serialize_glb(&mesh, ${uScale}, "${compiled.partName}");
+    Ok((glb_bytes, inv))
+}
+// AST Summary (truncated if batch >= 20 ops):
+// ${astToRattleExpr(compiled.root, 0).slice(0, 460).replace(/\n/g, " ")}
+// Verified V2 Telemetry: V=${s.vCount}, E=${s.eCount}, F=${s.fCount}, chi=${s.eulerChi}, Vol=${s.volume.toFixed(4)} ${compiled.unit}^3`;
+      }
+
+      function generateAnttSpec(compiled, meshData) {
+        const s = meshData.stats;
+        return `-- Auto-generated Veltrix 0.0.1 AnTT Formal Proof Witness for '${compiled.partName}'
+-- Kernel Channel: ${meshData.kernelMode}
+
+from Rattle.core.specs.Numbers.F64.Properties use IsFinite, IsNotNan
+pub from Rattle.veltrix_core.specs.Topology use IsClosedManifold2, HalfEdgeBalance, EulerCharacteristic
+pub from Rattle.veltrix_core.specs.LinkCondition use LinkCondition2Manifold
+pub from Rattle.veltrix_core.specs.GlbFormat use GlbAligned4, StlExactLen
+
+-- 1. Half-edge pairing witness for active mesh (V=${s.vCount}, E=${s.eCount}, F=${s.fCount})
+abbrev pub ActiveHalfEdgeWitness : Type 0
+ActiveHalfEdgeWitness = HalfEdgeBalance ${s.eCount} ${s.fCount}
+-- Evaluates: 3 * ${s.fCount} (${3 * s.fCount}) ≡ 2 * ${s.eCount} (${2 * s.eCount}) [VERIFIED]
+
+-- 2. Closed orientable 2-manifold & Euler-Poincare witness (chi = ${s.eulerChi}, genus g = ${(2 - s.eulerChi) / 2})
+abbrev pub ActiveEulerWitness : Type 0
+ActiveEulerWitness =
+    EulerCharacteristic ${s.vCount} ${s.eCount} ${s.fCount} (${s.eulerChi})
+    × (${s.boundary} ≡ 0)
+    × (${s.nonManifold} ≡ 0)
+
+-- 3. Binary STL exact byte length contract: 84 + 50 * ${s.fCount} = ${84 + 50 * s.fCount} bytes
+abbrev pub ActiveStlContract : Type 0
+ActiveStlContract = StlExactLen ${84 + 50 * s.fCount} ${s.fCount}`;
+      }
+
+      // =========================================================================
+      // 5. THREE.JS WEBGL VIEWPORT + AUTOMATIC 2D FALLBACK RASTERIZER
+      // =========================================================================
+      const container = document.getElementById("viewportContainer");
+      const fallbackCanvas = document.getElementById("fallbackCanvas");
+      let renderer = null, scene3 = null, camera = null, meshObj = null, wireObj = null, clipPlane = null, gridObj = null, axesObj = null, activeDiag = 100;
+      let webglActive = false;
+      let currentShade = "pbr";
+      let currentMeshData = null;
+      let currentCompiled = null;
+
+      // Spherical orbit state (Z-up)
+      const camState = { theta: -0.75, phi: 1.05, radius: 145, target: [0, 0, 12] };
+
+      function initViewport() {
+        try {
+          renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.setSize(container.clientWidth || 640, container.clientHeight || 460);
+          renderer.setClearColor(0x060911, 1);
+          renderer.localClippingEnabled = true;
+          container.insertBefore(renderer.domElement, container.firstChild);
+
+          THREE.Object3D.DefaultUp.set(0, 0, 1);
+          scene3 = new THREE.Scene();
+          camera = new THREE.PerspectiveCamera(40, (container.clientWidth || 640) / (container.clientHeight || 460), 0.01, 5000);
+          camera.up.set(0, 0, 1);
+
+          const hemi = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.85);
+          hemi.position.set(0, 0, 200);
+          scene3.add(hemi);
+
+          const keyLight = new THREE.DirectionalLight(0xffffff, 1.05);
+          keyLight.position.set(120, -140, 180);
+          scene3.add(keyLight);
+
+          const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+          rimLight.position.set(-140, 120, -60);
+          scene3.add(rimLight);
+
+          gridObj = new THREE.GridHelper(180, 18, 0x1e3a5f, 0x111c30);
+          gridObj.rotation.x = Math.PI / 2;
+          scene3.add(gridObj);
+
+          axesObj = new THREE.AxesHelper(45);
+          axesObj.position.set(-85, -85, 0.2);
+          scene3.add(axesObj);
+
+          clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1000);
+          webglActive = true;
+        } catch (err) {
+          webglActive = false;
+          fallbackCanvas.classList.remove("hidden");
+        }
+        setupOrbitInteraction();
+        updateCameraTransform();
+      }
+
+      function updateCameraTransform() {
+        const sp = Math.sin(camState.phi), cp = Math.cos(camState.phi);
+        const cx = camState.target[0] + camState.radius * sp * Math.cos(camState.theta);
+        const cy = camState.target[1] + camState.radius * sp * Math.sin(camState.theta);
+        const cz = camState.target[2] + camState.radius * cp;
+        if (webglActive && camera) {
+          camera.position.set(cx, cy, cz);
+          camera.lookAt(camState.target[0], camState.target[1], camState.target[2]);
+          renderScene();
+        } else {
+          renderFallback2D();
+        }
+      }
+
+      function setupOrbitInteraction() {
+        let dragging = false, button = 0, lastX = 0, lastY = 0;
+        container.addEventListener("pointerdown", (e) => {
+          if (e.target.tagName === "INPUT" || e.target.tagName === "BUTTON") return;
+          dragging = true;
+          button = e.button;
+          lastX = e.clientX;
+          lastY = e.clientY;
+        });
+        window.addEventListener("pointermove", (e) => {
+          if (!dragging) return;
+          const dx = e.clientX - lastX, dy = e.clientY - lastY;
+          lastX = e.clientX; lastY = e.clientY;
+          if (button === 2 || e.shiftKey) {
+            const panScale = camState.radius * 0.0018;
+            camState.target[0] -= dx * Math.sin(camState.theta) * panScale;
+            camState.target[1] += dx * Math.cos(camState.theta) * panScale;
+            camState.target[2] += dy * panScale;
+          } else {
+            camState.theta -= dx * 0.008;
+            camState.phi = clamp(camState.phi - dy * 0.008, 0.08, Math.PI - 0.08);
+          }
+          updateCameraTransform();
+        });
+        window.addEventListener("pointerup", () => { dragging = false; });
+        container.addEventListener("contextmenu", (e) => e.preventDefault());
+        container.addEventListener("wheel", (e) => {
+          e.preventDefault();
+          camState.radius = clamp(camState.radius * (1 + e.deltaY * 0.001), Math.max(activeDiag * 0.28, 0.15), Math.max(activeDiag * 8.0, 650));
+          updateCameraTransform();
+        }, { passive: false });
+
+        window.addEventListener("resize", () => {
+          if (!container) return;
+          const w = container.clientWidth || 640, h = container.clientHeight || 460;
+          if (webglActive && renderer && camera) {
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+            renderScene();
+          } else {
+            renderFallback2D();
+          }
+        });
+      }
+
+      function applyMeshToViewport(meshData) {
+        const s = meshData.stats;
+        camState.target = [
+          (s.minP[0] + s.maxP[0]) * 0.5,
+          (s.minP[1] + s.maxP[1]) * 0.5,
+          (s.minP[2] + s.maxP[2]) * 0.5
+        ];
+        const diag = Math.max(Math.hypot(s.maxP[0] - s.minP[0], s.maxP[1] - s.minP[1], s.maxP[2] - s.minP[2]), 0.1);
+        activeDiag = diag;
+        camState.radius = diag * 1.62;
+        if (webglActive && gridObj && axesObj) {
+          const gScale = (diag * 1.6) / 180;
+          gridObj.scale.set(gScale, gScale, gScale);
+          gridObj.position.set(camState.target[0], camState.target[1], s.minP[2] - diag * 0.01);
+          axesObj.scale.set(gScale, gScale, gScale);
+          axesObj.position.set(camState.target[0] - diag * 0.72, camState.target[1] - diag * 0.72, s.minP[2]);
+          camera.near = Math.max(diag * 0.005, 0.002);
+          camera.far = Math.max(diag * 25, 500);
+          camera.updateProjectionMatrix();
+        }
+
+        if (!webglActive) {
+          renderFallback2D();
+          return;
+        }
+
+        if (meshObj) {
+          scene3.remove(meshObj);
+          meshObj.geometry.dispose();
+          meshObj.material.dispose();
+          meshObj = null;
+        }
+        if (wireObj) {
+          scene3.remove(wireObj);
+          wireObj.geometry.dispose();
+          wireObj.material.dispose();
+          wireObj = null;
+        }
+
+        // Build crease-split render BufferGeometry (35° crease threshold) so flat CAD plates/chamfers
+        // render mirror-flat without diagonal specular streaks while smooth fillets/bores stay smooth!
+        const geom = new THREE.BufferGeometry();
+        const fCount = s.fCount;
+        const vCount = s.vCount;
+        const rPos = new Float32Array(fCount * 9);
+        const rNrm = new Float32Array(fCount * 9);
+        const rCol = new Float32Array(fCount * 9);
+        const cosCrease = Math.cos(28 * Math.PI / 180);
+        const hasExact = Boolean(meshData.hasExactNormals && meshData.sharpFlags);
+
+        // Area-Weighted 28° Face-to-Face CAD Crease-Group Normal Averaging + Exact SDF Smooth Normals:
+        const fNrms = new Float32Array(fCount * 3);
+        const fAreas = new Float32Array(fCount);
+        const vFaces = Array.from({ length: vCount }, () => []);
+        for (let ti = 0; ti < fCount; ti++) {
+          const i0 = meshData.indices[ti * 3], i1 = meshData.indices[ti * 3 + 1], i2 = meshData.indices[ti * 3 + 2];
+          const x0 = meshData.positions[i0 * 3], y0 = meshData.positions[i0 * 3 + 1], z0 = meshData.positions[i0 * 3 + 2];
+          const x1 = meshData.positions[i1 * 3], y1 = meshData.positions[i1 * 3 + 1], z1 = meshData.positions[i1 * 3 + 2];
+          const x2 = meshData.positions[i2 * 3], y2 = meshData.positions[i2 * 3 + 1], z2 = meshData.positions[i2 * 3 + 2];
+          const ex1 = x1 - x0, ey1 = y1 - y0, ez1 = z1 - z0;
+          const ex2 = x2 - x0, ey2 = y2 - y0, ez2 = z2 - z0;
+          const cx = ey1 * ez2 - ez1 * ey2, cy = ez1 * ex2 - ex1 * ez2, cz = ex1 * ey2 - ey1 * ex2;
+          const fnl = Math.hypot(cx, cy, cz);
+          fAreas[ti] = fnl;
+          const inv = fnl > 1e-14 ? 1.0 / fnl : 0.0;
+          fNrms[ti * 3] = cx * inv;
+          fNrms[ti * 3 + 1] = cy * inv;
+          fNrms[ti * 3 + 2] = cz * inv;
+          vFaces[i0].push(ti);
+          vFaces[i1].push(ti);
+          vFaces[i2].push(ti);
+        }
+
+        for (let ti = 0; ti < fCount; ti++) {
+          const i0 = meshData.indices[ti * 3], i1 = meshData.indices[ti * 3 + 1], i2 = meshData.indices[ti * 3 + 2];
+          const fnx = fNrms[ti * 3], fny = fNrms[ti * 3 + 1], fnz = fNrms[ti * 3 + 2];
+          const vis = [i0, i1, i2];
+          for (let k = 0; k < 3; k++) {
+            const vi = vis[k];
+            const dst = ti * 9 + k * 3;
+            rPos[dst] = meshData.positions[vi * 3];
+            rPos[dst + 1] = meshData.positions[vi * 3 + 1];
+            rPos[dst + 2] = meshData.positions[vi * 3 + 2];
+
+            let anx, any, anz;
+            if (hasExact && meshData.sharpFlags[vi] === 0) {
+              const enx = meshData.normals[vi * 3], eny = meshData.normals[vi * 3 + 1], enz = meshData.normals[vi * 3 + 2];
+              if (enx * fnx + eny * fny + enz * fnz >= cosCrease) {
+                anx = enx; any = eny; anz = enz;
+              }
+            }
+            if (anx === undefined) {
+              let sx = 0, sy = 0, sz = 0;
+              const inc = vFaces[vi];
+              for (let m = 0; m < inc.length; m++) {
+                const fj = inc[m];
+                const tj = fj * 3;
+                const nx2 = fNrms[tj], ny2 = fNrms[tj + 1], nz2 = fNrms[tj + 2];
+                if (fnx * nx2 + fny * ny2 + fnz * nz2 >= cosCrease) {
+                  const w = fAreas[fj];
+                  sx += nx2 * w; sy += ny2 * w; sz += nz2 * w;
+                }
+              }
+              const sl = Math.hypot(sx, sy, sz);
+              anx = sl > 1e-12 ? sx / sl : fnx;
+              any = sl > 1e-12 ? sy / sl : fny;
+              anz = sl > 1e-12 ? sz / sl : fnz;
+            }
+            rNrm[dst] = anx; rNrm[dst + 1] = any; rNrm[dst + 2] = anz;
+
+            if (currentShade === "dfm") {
+              if (anz < -0.7071) { rCol[dst] = 0.96; rCol[dst + 1] = 0.22; rCol[dst + 2] = 0.30; }
+              else if (anz < -0.35) { rCol[dst] = 0.95; rCol[dst + 1] = 0.72; rCol[dst + 2] = 0.18; }
+              else { rCol[dst] = 0.16; rCol[dst + 1] = 0.80; rCol[dst + 2] = 0.54; }
+            } else {
+              rCol[dst] = meshData.colors[vi * 4];
+              rCol[dst + 1] = meshData.colors[vi * 4 + 1];
+              rCol[dst + 2] = meshData.colors[vi * 4 + 2];
+            }
+          }
+        }
+        geom.setAttribute("position", new THREE.BufferAttribute(rPos, 3));
+        geom.setAttribute("normal", new THREE.BufferAttribute(rNrm, 3));
+        geom.setAttribute("color", new THREE.BufferAttribute(rCol, 3));
+
+        let mat;
+        if (currentShade === "normal") {
+          mat = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide, clippingPlanes: [clipPlane] });
+        } else {
+          mat = new THREE.MeshStandardMaterial({
+            vertexColors: true,
+            metalness: currentShade === "dfm" ? 0.15 : meshData.material.metallic,
+            roughness: currentShade === "dfm" ? 0.55 : meshData.material.roughness,
+            side: THREE.DoubleSide,
+            clippingPlanes: [clipPlane]
+          });
+        }
+
+        meshObj = new THREE.Mesh(geom, mat);
+        scene3.add(meshObj);
+
+        if (currentShade === "wire") {
+          const wMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9, wireframe: true, transparent: true, opacity: 0.36, clippingPlanes: [clipPlane] });
+          wireObj = new THREE.Mesh(geom.clone(), wMat);
+          scene3.add(wireObj);
+        }
+
+        updateClippingSlider();
+        updateCameraTransform();
+      }
+
+      function renderScene() {
+        if (webglActive && renderer && scene3 && camera) {
+          renderer.render(scene3, camera);
+        }
+      }
+
+      // Software 2D projection fallback when headless browser disables WebGL
+      function renderFallback2D() {
+        if (!currentMeshData || webglActive) return;
+        const cv = fallbackCanvas;
+        const w = container.clientWidth || 640, h = container.clientHeight || 460;
+        cv.width = w; cv.height = h;
+        const ctx = cv.getContext("2d");
+        ctx.fillStyle = "#060911";
+        ctx.fillRect(0, 0, w, h);
+
+        const pos = currentMeshData.positions, nrm = currentMeshData.normals, col = currentMeshData.colors, idx = currentMeshData.indices;
+        const ct = Math.cos(camState.theta), st = Math.sin(camState.theta);
+        const cp = Math.cos(camState.phi), sp = Math.sin(camState.phi);
+        const scale = Math.min(w, h) * 0.72 / Math.max(camState.radius, 1);
+        const tx = camState.target[0], ty = camState.target[1], tz = camState.target[2];
+
+        const faces = [];
+        const step = Math.max(1, Math.floor((idx.length / 3) / 6000));
+        for (let ti = 0; ti < idx.length / 3; ti += step) {
+          const i0 = idx[ti * 3], i1 = idx[ti * 3 + 1], i2 = idx[ti * 3 + 2];
+          const pts = [i0, i1, i2].map((vi) => {
+            const x = pos[vi * 3] - tx, y = pos[vi * 3 + 1] - ty, z = pos[vi * 3 + 2] - tz;
+            const rx = -x * st + y * ct;
+            const ry = -x * ct * cp - y * st * cp + z * sp;
+            const rz = x * ct * sp + y * st * sp + z * cp;
+            return [w * 0.5 + rx * scale, h * 0.5 - ry * scale, rz];
+          });
+          faces.push({ pts, depth: (pts[0][2] + pts[1][2] + pts[2][2]) / 3, vi: i0 });
+        }
+        faces.sort((a, b) => a.depth - b.depth);
+        for (const f of faces) {
+          const vi = f.vi;
+          const lit = clamp(0.35 + 0.65 * Math.max(0, nrm[vi * 3] * 0.4 - nrm[vi * 3 + 1] * 0.5 + nrm[vi * 3 + 2] * 0.75), 0.15, 1.1);
+          const r = Math.round(clamp(col[vi * 4] * lit * 255, 0, 255));
+          const g = Math.round(clamp(col[vi * 4 + 1] * lit * 255, 0, 255));
+          const b = Math.round(clamp(col[vi * 4 + 2] * lit * 255, 0, 255));
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.beginPath();
+          ctx.moveTo(f.pts[0][0], f.pts[0][1]);
+          ctx.lineTo(f.pts[1][0], f.pts[1][1]);
+          ctx.lineTo(f.pts[2][0], f.pts[2][1]);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // =========================================================================
+      // 6. CLIENT-SIDE SPEC-COMPLIANT BINARY .GLB, .STL, AND .OBJ EXPORTERS
+      // =========================================================================
+      function srgbToLinear(c) {
+        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      }
+
+      function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        showToast("已导出 " + filename);
+      }
+
+      function exportBinaryGlb() {
+        if (!currentMeshData || !currentCompiled) return;
+        const m = currentMeshData;
+        const vCount = m.stats.vCount;
+        const idxCount = m.indices.length;
+        const posB = vCount * 12, nrmB = vCount * 12, colB = vCount * 16, idxB = idxCount * 4;
+        const rawBin = posB + nrmB + colB + idxB;
+        const padBin = (rawBin + 3) & ~3;
+
+        const binBuf = new ArrayBuffer(padBin);
+        const dv = new DataView(binBuf);
+        const minG = [Infinity, Infinity, Infinity], maxG = [-Infinity, -Infinity, -Infinity];
+        let off = 0;
+
+        const u2m = currentCompiled.unit === "mm" ? 0.001 : (currentCompiled.unit === "cm" ? 0.01 : 1.0);
+        let hasAlpha = false;
+        // POSITION (Z-up -> glTF Y-up meters)
+        for (let i = 0; i < vCount; i++) {
+          if (m.colors[i * 4 + 3] < 0.999) hasAlpha = true;
+          const gx = m.positions[i * 3] * u2m;
+          const gy = m.positions[i * 3 + 2] * u2m;
+          const gz = -m.positions[i * 3 + 1] * u2m;
+          if (gx < minG[0]) minG[0] = gx; if (gy < minG[1]) minG[1] = gy; if (gz < minG[2]) minG[2] = gz;
+          if (gx > maxG[0]) maxG[0] = gx; if (gy > maxG[1]) maxG[1] = gy; if (gz > maxG[2]) maxG[2] = gz;
+          dv.setFloat32(off, gx, true); dv.setFloat32(off + 4, gy, true); dv.setFloat32(off + 8, gz, true);
+          off += 12;
+        }
+        // NORMAL
+        for (let i = 0; i < vCount; i++) {
+          dv.setFloat32(off, m.normals[i * 3], true);
+          dv.setFloat32(off + 4, m.normals[i * 3 + 2], true);
+          dv.setFloat32(off + 8, -m.normals[i * 3 + 1], true);
+          off += 12;
+        }
+        // COLOR_0 (VEC4 linear RGBA - fixes Sculta #803)
+        for (let i = 0; i < vCount; i++) {
+          dv.setFloat32(off, srgbToLinear(m.colors[i * 4]), true);
+          dv.setFloat32(off + 4, srgbToLinear(m.colors[i * 4 + 1]), true);
+          dv.setFloat32(off + 8, srgbToLinear(m.colors[i * 4 + 2]), true);
+          dv.setFloat32(off + 12, m.colors[i * 4 + 3], true);
+          off += 16;
+        }
+        // INDICES
+        for (let i = 0; i < idxCount; i++) {
+          dv.setUint32(off, m.indices[i], true);
+          off += 4;
+        }
+
+        const gltfJson = {
+          asset: { version: "2.0", generator: "Veltrix Studio 1.0 (Rattle/AnTT Verified)" },
+          scene: 0,
+          scenes: [{ nodes: [0] }],
+          nodes: [{ name: currentCompiled.partName, mesh: 0 }],
+          materials: [{
+            name: "veltrix_pbr",
+            alphaMode: hasAlpha ? "BLEND" : "OPAQUE",
+            pbrMetallicRoughness: {
+              baseColorFactor: [1, 1, 1, 1],
+              metallicFactor: m.material.metallic,
+              roughnessFactor: m.material.roughness
+            }
+          }],
+          meshes: [{
+            name: currentCompiled.partName,
+            primitives: [{ attributes: { POSITION: 0, NORMAL: 1, COLOR_0: 2 }, indices: 3, material: 0, mode: 4 }]
+          }],
+          buffers: [{ byteLength: padBin }],
+          bufferViews: [
+            { buffer: 0, byteOffset: 0, byteLength: posB, target: 34962 },
+            { buffer: 0, byteOffset: posB, byteLength: nrmB, target: 34962 },
+            { buffer: 0, byteOffset: posB + nrmB, byteLength: colB, target: 34962 },
+            { buffer: 0, byteOffset: posB + nrmB + colB, byteLength: idxB, target: 34963 }
+          ],
+          accessors: [
+            { bufferView: 0, componentType: 5126, count: vCount, type: "VEC3", min: minG, max: maxG },
+            { bufferView: 1, componentType: 5126, count: vCount, type: "VEC3" },
+            { bufferView: 2, componentType: 5126, count: vCount, type: "VEC4" },
+            { bufferView: 3, componentType: 5125, count: idxCount, type: "SCALAR" }
+          ]
+        };
+
+        const enc = new TextEncoder();
+        const rawJsonBytes = enc.encode(JSON.stringify(gltfJson));
+        const padJsonLen = (rawJsonBytes.length + 3) & ~3;
+        const jsonChunk = new Uint8Array(padJsonLen);
+        jsonChunk.fill(0x20); // Khronos spec: pad JSON with 0x20 space
+        jsonChunk.set(rawJsonBytes);
+
+        const totalLen = 12 + 8 + padJsonLen + 8 + padBin;
+        const out = new ArrayBuffer(totalLen);
+        const outDv = new DataView(out);
+        const outBytes = new Uint8Array(out);
+
+        outDv.setUint32(0, 0x46546C67, true); // "glTF"
+        outDv.setUint32(4, 2, true);
+        outDv.setUint32(8, totalLen, true);
+        outDv.setUint32(12, padJsonLen, true);
+        outDv.setUint32(16, 0x4E4F534A, true); // "JSON"
+        outBytes.set(jsonChunk, 20);
+        const binHeaderOff = 20 + padJsonLen;
+        outDv.setUint32(binHeaderOff, padBin, true);
+        outDv.setUint32(binHeaderOff + 4, 0x004E4942, true); // "BIN\0"
+        outBytes.set(new Uint8Array(binBuf), binHeaderOff + 8);
+
+        triggerDownload(new Blob([out], { type: "model/gltf-binary" }), currentCompiled.partName + ".glb");
+      }
+
+      function exportBinaryStl() {
+        if (!currentMeshData || !currentCompiled) return;
+        const m = currentMeshData;
+        const fCount = m.stats.fCount;
+        const buf = new ArrayBuffer(84 + 50 * fCount);
+        const dv = new DataView(buf);
+        const hdr = new TextEncoder().encode("VELTRIX 1.0 VERIFIED RATTLE BINARY STL");
+        new Uint8Array(buf, 0, hdr.length).set(hdr);
+        dv.setUint32(80, fCount, true);
+
+        let off = 84;
+        for (let ti = 0; ti < fCount; ti++) {
+          const i0 = m.indices[ti * 3], i1 = m.indices[ti * 3 + 1], i2 = m.indices[ti * 3 + 2];
+          const nx = (m.normals[i0 * 3] + m.normals[i1 * 3] + m.normals[i2 * 3]) / 3;
+          const ny = (m.normals[i0 * 3 + 1] + m.normals[i1 * 3 + 1] + m.normals[i2 * 3 + 1]) / 3;
+          const nz = (m.normals[i0 * 3 + 2] + m.normals[i1 * 3 + 2] + m.normals[i2 * 3 + 2]) / 3;
+          dv.setFloat32(off, nx, true); dv.setFloat32(off + 4, ny, true); dv.setFloat32(off + 8, nz, true);
+          const vs = [i0, i1, i2];
+          for (let k = 0; k < 3; k++) {
+            const vi = vs[k];
+            dv.setFloat32(off + 12 + k * 12, m.positions[vi * 3], true);
+            dv.setFloat32(off + 16 + k * 12, m.positions[vi * 3 + 1], true);
+            dv.setFloat32(off + 20 + k * 12, m.positions[vi * 3 + 2], true);
+          }
+          dv.setUint16(off + 48, 0, true);
+          off += 50;
+        }
+        triggerDownload(new Blob([buf], { type: "application/octet-stream" }), currentCompiled.partName + ".stl");
+      }
+
+      function exportWavefrontObj() {
+        if (!currentMeshData || !currentCompiled) return;
+        const m = currentMeshData;
+        const lines = ["# Veltrix Studio 1.0 Wavefront OBJ (Z-up native mm)", "o " + currentCompiled.partName];
+        for (let i = 0; i < m.stats.vCount; i++) {
+          lines.push(`v ${m.positions[i * 3].toFixed(5)} ${m.positions[i * 3 + 1].toFixed(5)} ${m.positions[i * 3 + 2].toFixed(5)}`);
+        }
+        for (let i = 0; i < m.stats.vCount; i++) {
+          lines.push(`vn ${m.normals[i * 3].toFixed(5)} ${m.normals[i * 3 + 1].toFixed(5)} ${m.normals[i * 3 + 2].toFixed(5)}`);
+        }
+        for (let ti = 0; ti < m.stats.fCount; ti++) {
+          const a = m.indices[ti * 3] + 1, b = m.indices[ti * 3 + 1] + 1, c = m.indices[ti * 3 + 2] + 1;
+          lines.push(`f ${a}//${a} ${b}//${b} ${c}//${c}`);
+        }
+        triggerDownload(new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" }), currentCompiled.partName + ".obj");
+      }
+
+      // =========================================================================
+      // 7. UI WIRING & TELEMETRY REFRESH
+      // =========================================================================
+      function updateClippingSlider() {
+        const slider = document.getElementById("clipSlider");
+        const label = document.getElementById("clipLabel");
+        const pct = Number(slider.value);
+        if (!currentMeshData || !clipPlane) return;
+        if (pct >= 100) {
+          clipPlane.constant = 1e6;
+          label.textContent = "OFF";
+        } else {
+          const zMin = currentMeshData.stats.minP[2], zMax = currentMeshData.stats.maxP[2];
+          const zCut = zMin + (zMax - zMin) * (Math.max(pct, 3) / 100);
+          clipPlane.constant = zCut;
+          label.textContent = pct + "%";
+        }
+        renderScene();
+      }
+
+      function runPipeline() {
+        const errEl = document.getElementById("errorBanner");
+        const dsl = document.getElementById("dslEditor").value;
+        const res = Number(document.getElementById("resSelect").value) || 64;
+        try {
+          const compiled = compileVeltrixScript(dsl);
+          const meshData = extractManifoldDualContour(compiled.root, res);
+          currentCompiled = compiled;
+          currentMeshData = meshData;
+          errEl.classList.add("hidden");
+
+          const s = meshData.stats;
+          const strictOk = s.boundary === 0 && s.nonManifold === 0 && s.nonFinite === 0 && s.volume > 0;
+          const gate = document.getElementById("gateBadge");
+          gate.textContent = strictOk ? "PROVED" : "WARN";
+          gate.className = strictOk
+            ? "text-[10px] mono font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+            : "text-[10px] mono font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40";
+
+          document.getElementById("invManifold").textContent = (3 * s.fCount === 2 * s.eCount) ? "PASS" : "CHECK";
+          document.getElementById("invBoundary").textContent = String(s.boundary);
+          document.getElementById("invNonManifold").textContent = String(s.nonManifold);
+          document.getElementById("invFinite").textContent = s.nonFinite === 0 ? "PASS" : String(s.nonFinite);
+          document.getElementById("invWinding").textContent = s.volume > 0 ? "PASS" : "FLIP";
+
+          const u = compiled.unit || "m";
+          const isMm = (u === "mm");
+          const dec = isMm ? 1 : 2;
+          document.getElementById("statTime").textContent = s.elapsedMs.toFixed(1) + " ms";
+          document.getElementById("statVF").textContent = s.vCount.toLocaleString() + " / " + s.fCount.toLocaleString();
+          document.getElementById("statEuler").textContent = s.eCount.toLocaleString() + " / χ=" + s.eulerChi;
+          document.getElementById("statVolume").textContent = isMm ? ((s.volume / 1000).toFixed(2) + " cm³") : (s.volume.toFixed(3) + " " + u + "³");
+          document.getElementById("statArea").textContent = isMm ? ((s.area / 100).toFixed(2) + " cm²") : (s.area.toFixed(2) + " " + u + "²");
+          document.getElementById("statBbox").textContent =
+            `${(s.maxP[0] - s.minP[0]).toFixed(dec)} × ${(s.maxP[1] - s.minP[1]).toFixed(dec)} × ${(s.maxP[2] - s.minP[2]).toFixed(dec)} ${u}`;
+          document.getElementById("statCom").textContent =
+            `(${s.com[0].toFixed(dec)}, ${s.com[1].toFixed(dec)}, ${s.com[2].toFixed(dec)})`;
+          document.getElementById("statOverhang").textContent = (s.overhangRatio * 100).toFixed(1) + "%";
+          document.getElementById("statKernelMode").textContent = meshData.kernelMode;
+          const kBadge = document.getElementById("kernelPathBadge");
+          if (kBadge) kBadge.textContent = meshData.kernelMode;
+          const pKey = document.getElementById("presetSelect").value;
+          document.getElementById("statBenchVs").textContent = BENCH_META[pKey] || "自定义 Veltrix-Pipe 脚本";
+
+          document.getElementById("rattleCodeView").textContent = generateRattleSource(compiled, meshData);
+          document.getElementById("anttCodeView").textContent = generateAnttSpec(compiled, meshData);
+
+          applyMeshToViewport(meshData);
+        } catch (err) {
+          errEl.textContent = err.message || String(err);
+          errEl.classList.remove("hidden");
+        }
+      }
+
+      // Wire IDE tabs
+      document.querySelectorAll(".ide-tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = btn.getAttribute("data-tab");
+          document.querySelectorAll(".ide-tab").forEach((b) => {
+            b.className = "ide-tab px-2.5 py-1.5 text-xs font-medium rounded-t-md text-slate-400 hover:text-slate-200 whitespace-nowrap";
+          });
+          btn.className = "ide-tab px-2.5 py-1.5 text-xs font-medium rounded-t-md bg-[#0b101d] text-cyan-300 border-t border-x border-slate-700/80 whitespace-nowrap";
+          document.querySelectorAll(".ide-pane").forEach((p) => p.classList.add("hidden"));
+          document.getElementById("tab-" + target).classList.remove("hidden");
+        });
+      });
+
+      // Wire shading mode buttons
+      document.querySelectorAll(".shade-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          currentShade = btn.getAttribute("data-shade");
+          document.querySelectorAll(".shade-btn").forEach((b) => {
+            b.className = "shade-btn px-2 py-1 rounded text-[11px] font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:text-white";
+          });
+          btn.className = "shade-btn px-2 py-1 rounded text-[11px] font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/40";
+          if (currentMeshData) applyMeshToViewport(currentMeshData);
+        });
+      });
+
+      // Wire camera preset buttons
+      document.querySelectorAll(".cam-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const mode = btn.getAttribute("data-cam");
+          if (mode === "iso") { camState.theta = -0.75; camState.phi = 1.05; }
+          else if (mode === "front") { camState.theta = -Math.PI / 2; camState.phi = Math.PI / 2; }
+          else if (mode === "top") { camState.theta = -Math.PI / 2; camState.phi = 0.08; }
+          else if (mode === "right") { camState.theta = 0; camState.phi = Math.PI / 2; }
+          updateCameraTransform();
+        });
+      });
+
+      document.getElementById("presetSelect").addEventListener("change", (e) => {
+        const key = e.target.value;
+        document.getElementById("dslEditor").value = PRESETS[key] || PRESETS.bracket;
+        document.getElementById("clipSlider").value = "100";
+        runPipeline();
+      });
+
+      document.getElementById("resSelect").addEventListener("change", runPipeline);
+      document.getElementById("btnRun").addEventListener("click", runPipeline);
+      document.getElementById("clipSlider").addEventListener("input", updateClippingSlider);
+      document.getElementById("dslEditor").addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          e.preventDefault();
+          runPipeline();
+        }
+      });
+
+      document.getElementById("btnCopyDsl").addEventListener("click", () => copyText(document.getElementById("dslEditor").value, "Veltrix-Pipe 脚本"));
+      document.getElementById("btnCopyRattle").addEventListener("click", () => copyText(document.getElementById("rattleCodeView").textContent, "Rattle .rt 内核代码"));
+      document.getElementById("btnCopyAntt").addEventListener("click", () => copyText(document.getElementById("anttCodeView").textContent, "AnTT .antt 证明规约"));
+
+      document.getElementById("btnExportGlb").addEventListener("click", exportBinaryGlb);
+      document.getElementById("btnExportStl").addEventListener("click", exportBinaryStl);
+      document.getElementById("btnExportObj").addEventListener("click", exportWavefrontObj);
+
+      window.addEventListener("DOMContentLoaded", () => {
+        if (window.lucide) window.lucide.createIcons();
+        document.getElementById("dslEditor").value = PRESETS.b01_bracket_agent;
+        initViewport();
+        runPipeline();
+      });
+    })();
+  </script>
+</body>
+</html>

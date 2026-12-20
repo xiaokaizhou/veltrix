@@ -1,0 +1,775 @@
+#![dialect(Rust)]
+
+use core::f64::consts::{PI, TAU, FRAC_1_SQRT_2};
+use crate::vec::{Aabb3, Interval, Vec2, Vec3, ZERO3};
+
+/// PBR Material with explicit [0.0, 1.0] RGBA validation (fixes Sculta #776 & #803).
+#[derive(Clone, Copy, Debug)]
+pub struct PbrMaterial {
+    pub rgba: [f64; 4],
+    pub metallic: f64,
+    pub roughness: f64,
+    pub emissive: [f64; 3],
+}
+
+impl PbrMaterial {
+    pub const fn default_slate() -> PbrMaterial {
+        PbrMaterial {
+            rgba: [0.22, 0.48, 0.82, 1.0],
+            metallic: 0.45,
+            roughness: 0.34,
+            emissive: [0.0, 0.0, 0.0],
+        }
+    }
+
+    /// Strict range validation instead of silent clamping of 0..255 RGB tuples (Sculta #776).
+    pub fn validated(rgba: [f64; 4], metallic: f64, roughness: f64) -> Result<PbrMaterial, String> {
+        let mut i = 0;
+        while i < 4 {
+            let c = rgba[i];
+            if !c.is_finite() || c < 0.0 || c > 1.0 {
+                return Err(format!(
+                    "VELTRIX_COLOR_RANGE: channel[{}] = {} is outside normalized [0.0, 1.0] sRGB range (divide 0..255 integers by 255.0)",
+                    i, c
+                ));
+            }
+            i += 1;
+        }
+        Ok(PbrMaterial {
+            rgba,
+            metallic: metallic.clamp(0.0, 1.0),
+            roughness: roughness.clamp(0.04, 1.0),
+            emissive: [0.0, 0.0, 0.0],
+        })
+    }
+
+    pub fn lerp(self, other: PbrMaterial, t: f64) -> PbrMaterial {
+        let h = t.clamp(0.0, 1.0);
+        let inv = 1.0 - h;
+        PbrMaterial {
+            rgba: [
+                self.rgba[0] * inv + other.rgba[0] * h,
+                self.rgba[1] * inv + other.rgba[1] * h,
+                self.rgba[2] * inv + other.rgba[2] * h,
+                self.rgba[3] * inv + other.rgba[3] * h,
+            ],
+            metallic: self.metallic * inv + other.metallic * h,
+            roughness: self.roughness * inv + other.roughness * h,
+            emissive: [
+                self.emissive[0] * inv + other.emissive[0] * h,
+                self.emissive[1] * inv + other.emissive[1] * h,
+                self.emissive[2] * inv + other.emissive[2] * h,
+            ],
+        }
+    }
+}
+
+/// Analytic surface lineage tag carried through exact SDF evaluations so STEP AP214
+/// can lift exact B-Rep surfaces (`PLANE`, `CYLINDRICAL_SURFACE`, `SPHERICAL_SURFACE`, etc.).
+#[derive(Clone, Copy, Debug)]
+pub enum AnalyticTag {
+    Plane { normal: Vec3, offset: f64 },
+    Sphere { center: Vec3, radius: f64 },
+    Cylinder { origin: Vec3, axis: Vec3, radius: f64 },
+    Cone { apex: Vec3, axis: Vec3, half_angle_rad: f64 },
+    Torus { center: Vec3, axis: Vec3, major_r: f64, minor_r: f64 },
+    FreeformImplicit,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SdfSample {
+    pub dist: f64,
+    pub mat: PbrMaterial,
+    pub tag: AnalyticTag,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Axis3 {
+    X,
+    Y,
+    Z,
+}
+
+/// Rattle types are linear by default unless `#[derive(Drop)]` or `Copy` is implemented.
+#[derive(Drop, Clone, Debug)]
+pub enum SdfNode {
+    Sphere {
+        radius: f64,
+        mat: PbrMaterial,
+    },
+    Box3 {
+        half_extents: Vec3,
+        mat: PbrMaterial,
+    },
+    RoundedBox {
+        half_extents: Vec3,
+        radius: f64,
+        mat: PbrMaterial,
+    },
+    Cylinder {
+        radius: f64,
+        half_height: f64,
+        axis: Axis3,
+        mat: PbrMaterial,
+    },
+    ConeFrustum {
+        r_bottom: f64,
+        r_top: f64,
+        half_height: f64,
+        mat: PbrMaterial,
+    },
+    Torus {
+        major_r: f64,
+        minor_r: f64,
+        mat: PbrMaterial,
+    },
+    Capsule {
+        a: Vec3,
+        b: Vec3,
+        radius: f64,
+        mat: PbrMaterial,
+    },
+    HexPrism {
+        apothem: f64,
+        half_height: f64,
+        mat: PbrMaterial,
+    },
+    Extrude2D {
+        outline: Vec<Vec2>,
+        holes: Vec<Vec<Vec2>>,
+        z0: f64,
+        z1: f64,
+        mat: PbrMaterial,
+    },
+    Gyroid {
+        frequency: f64,
+        half_thickness: f64,
+        bounds: Vec3,
+        mat: PbrMaterial,
+    },
+    SchwarzP {
+        frequency: f64,
+        half_thickness: f64,
+        bounds: Vec3,
+        mat: PbrMaterial,
+    },
+    Union {
+        lhs: Box<SdfNode>,
+        rhs: Box<SdfNode>,
+    },
+    Subtract {
+        lhs: Box<SdfNode>,
+        rhs: Box<SdfNode>,
+    },
+    Intersect {
+        lhs: Box<SdfNode>,
+        rhs: Box<SdfNode>,
+    },
+    SmoothUnion {
+        lhs: Box<SdfNode>,
+        rhs: Box<SdfNode>,
+        k: f64,
+    },
+    SmoothSubtract {
+        lhs: Box<SdfNode>,
+        rhs: Box<SdfNode>,
+        k: f64,
+    },
+    SmoothIntersect {
+        lhs: Box<SdfNode>,
+        rhs: Box<SdfNode>,
+        k: f64,
+    },
+    ChamferUnion {
+        lhs: Box<SdfNode>,
+        rhs: Box<SdfNode>,
+        r: f64,
+    },
+    ChamferSubtract {
+        lhs: Box<SdfNode>,
+        rhs: Box<SdfNode>,
+        r: f64,
+    },
+    Shell {
+        inner: Box<SdfNode>,
+        half_thickness: f64,
+    },
+    RoundOffset {
+        inner: Box<SdfNode>,
+        radius: f64,
+    },
+    Translate {
+        inner: Box<SdfNode>,
+        offset: Vec3,
+    },
+    RotateEulerDeg {
+        inner: Box<SdfNode>,
+        deg: Vec3,
+    },
+    ScaleUniform {
+        inner: Box<SdfNode>,
+        factor: f64,
+    },
+    Mirror {
+        inner: Box<SdfNode>,
+        axis: Axis3,
+    },
+    TwistZ {
+        inner: Box<SdfNode>,
+        rate_rad_per_unit: f64,
+    },
+    BendX {
+        inner: Box<SdfNode>,
+        curvature: f64,
+    },
+    PolarArrayZ {
+        inner: Box<SdfNode>,
+        count: u32,
+    },
+    WithMaterial {
+        inner: Box<SdfNode>,
+        mat: PbrMaterial,
+    },
+}
+
+fn sd_box_exact(p: Vec3, b: Vec3) -> f64 {
+    let q = p.abs() - b;
+    let outside = Vec3::xyz(q.x.max(0.0), q.y.max(0.0), q.z.max(0.0)).length();
+    let inside = q.x.max(q.y.max(q.z)).min(0.0);
+    outside + inside
+}
+
+fn sd_polygon_2d(p: Vec2, poly: &[Vec2]) -> f64 {
+    let n = poly.len();
+    if n < 3 {
+        return 1.0e9;
+    }
+    let mut d = (p.x - poly[0].x) * (p.x - poly[0].x) + (p.y - poly[0].y) * (p.y - poly[0].y);
+    let mut s = 1.0;
+    let mut i = 0;
+    let mut j = n - 1;
+    while i < n {
+        let vi = poly[i];
+        let vj = poly[j];
+        let ex = vj.x - vi.x;
+        let ey = vj.y - vi.y;
+        let wx = p.x - vi.x;
+        let wy = p.y - vi.y;
+        let denom = (ex * ex + ey * ey).max(1.0e-18);
+        let t = ((wx * ex + wy * ey) / denom).clamp(0.0, 1.0);
+        let bx = wx - ex * t;
+        let by = wy - ey * t;
+        d = d.min(bx * bx + by * by);
+        let c1 = p.y >= vi.y;
+        let c2 = p.y < vj.y;
+        let c3 = ex * wy > ey * wx;
+        if (c1 && c2 && c3) || (!c1 && !c2 && !c3) {
+            s = -s;
+        }
+        j = i;
+        i += 1;
+    }
+    s * d.sqrt()
+}
+
+/// Validates 2D extrusion hole containment & non-overlap (fixes Sculta #775).
+pub fn validate_extrude2d_profiles(outline: &[Vec2], holes: &[Vec<Vec2>]) -> Result<(), String> {
+    if outline.len() < 3 {
+        return Err("VELTRIX_EXTRUDE2D_OUTLINE: outline requires >= 3 vertices".to_string());
+    }
+    let mut h_idx = 0;
+    while h_idx < holes.len() {
+        let hole = &holes[h_idx];
+        if hole.len() < 3 {
+            return Err(format!("VELTRIX_EXTRUDE2D_HOLE: hole[{}] has < 3 vertices", h_idx));
+        }
+        let mut v_idx = 0;
+        while v_idx < hole.len() {
+            let pt = hole[v_idx];
+            if sd_polygon_2d(pt, outline) >= -1.0e-7 {
+                return Err(format!(
+                    "VELTRIX_EXTRUDE2D_HOLE_OUTSIDE: hole[{}] vertex ({}, {}) is not strictly inside outline",
+                    h_idx, pt.x, pt.y
+                ));
+            }
+            v_idx += 1;
+        }
+        h_idx += 1;
+    }
+    Ok(())
+}
+
+impl SdfNode {
+    /// conservative Lipschitz stretch factor L >= 1.0 so adaptive octree pruning never drops thin/twisted cells
+    pub fn lipschitz_bound(&self) -> f64 {
+        match self {
+            SdfNode::Gyroid { .. } | SdfNode::SchwarzP { .. } => 1.85,
+            SdfNode::TwistZ { inner, rate_rad_per_unit } => {
+                inner.lipschitz_bound() * (1.0 + rate_rad_per_unit.abs() * 24.0)
+            }
+            SdfNode::BendX { inner, curvature } => {
+                inner.lipschitz_bound() * (1.0 + curvature.abs() * 24.0)
+            }
+            SdfNode::Union { lhs, rhs }
+            | SdfNode::Subtract { lhs, rhs }
+            | SdfNode::Intersect { lhs, rhs }
+            | SdfNode::SmoothUnion { lhs, rhs, .. }
+            | SdfNode::SmoothSubtract { lhs, rhs, .. }
+            | SdfNode::SmoothIntersect { lhs, rhs, .. }
+            | SdfNode::ChamferUnion { lhs, rhs, .. }
+            | SdfNode::ChamferSubtract { lhs, rhs, .. } => {
+                lhs.lipschitz_bound().max(rhs.lipschitz_bound())
+            }
+            SdfNode::Shell { inner, .. }
+            | SdfNode::RoundOffset { inner, .. }
+            | SdfNode::Translate { inner, .. }
+            | SdfNode::RotateEulerDeg { inner, .. }
+            | SdfNode::ScaleUniform { inner, .. }
+            | SdfNode::Mirror { inner, .. }
+            | SdfNode::PolarArrayZ { inner, .. }
+            | SdfNode::WithMaterial { inner, .. } => inner.lipschitz_bound(),
+            _ => 1.05,
+        }
+    }
+
+    /// Computes conservative world-space AABB for automatic meshing grid domain sizing.
+    pub fn bounds(&self) -> Aabb3 {
+        match self {
+            SdfNode::Sphere { radius, .. } => {
+                Aabb3::new(Vec3::splat(-*radius), Vec3::splat(*radius))
+            }
+            SdfNode::Box3 { half_extents, .. } => {
+                Aabb3::new(*half_extents * -1.0, *half_extents)
+            }
+            SdfNode::RoundedBox { half_extents, radius, .. } => {
+                let e = *half_extents + Vec3::splat(*radius);
+                Aabb3::new(e * -1.0, e)
+            }
+            SdfNode::Cylinder { radius, half_height, axis, .. } => match axis {
+                Axis3::Z => Aabb3::new(
+                    Vec3::xyz(-*radius, -*radius, -*half_height),
+                    Vec3::xyz(*radius, *radius, *half_height),
+                ),
+                Axis3::Y => Aabb3::new(
+                    Vec3::xyz(-*radius, -*half_height, -*radius),
+                    Vec3::xyz(*radius, *half_height, *radius),
+                ),
+                Axis3::X => Aabb3::new(
+                    Vec3::xyz(-*half_height, -*radius, -*radius),
+                    Vec3::xyz(*half_height, *radius, *radius),
+                ),
+            },
+            SdfNode::ConeFrustum { r_bottom, r_top, half_height, .. } => {
+                let r = r_bottom.max(*r_top);
+                Aabb3::new(Vec3::xyz(-r, -r, -*half_height), Vec3::xyz(r, r, *half_height))
+            }
+            SdfNode::Torus { major_r, minor_r, .. } => {
+                let r = *major_r + *minor_r;
+                Aabb3::new(Vec3::xyz(-r, -r, -*minor_r), Vec3::xyz(r, r, *minor_r))
+            }
+            SdfNode::Capsule { a, b, radius, .. } => {
+                Aabb3::new(a.min(*b), a.max(*b)).expand(*radius)
+            }
+            SdfNode::HexPrism { apothem, half_height, .. } => {
+                let r = *apothem * 1.16;
+                Aabb3::new(Vec3::xyz(-r, -r, -*half_height), Vec3::xyz(r, r, *half_height))
+            }
+            SdfNode::Extrude2D { outline, z0, z1, .. } => {
+                let mut min_x = 1.0e18_f64;
+                let mut min_y = 1.0e18_f64;
+                let mut max_x = -1.0e18_f64;
+                let mut max_y = -1.0e18_f64;
+                let mut i = 0;
+                while i < outline.len() {
+                    min_x = min_x.min(outline[i].x);
+                    min_y = min_y.min(outline[i].y);
+                    max_x = max_x.max(outline[i].x);
+                    max_y = max_y.max(outline[i].y);
+                    i += 1;
+                }
+                Aabb3::new(Vec3::xyz(min_x, min_y, z0.min(*z1)), Vec3::xyz(max_x, max_y, z0.max(*z1)))
+            }
+            SdfNode::Gyroid { bounds, .. } | SdfNode::SchwarzP { bounds, .. } => {
+                Aabb3::new(*bounds * -1.0, *bounds)
+            }
+            SdfNode::Union { lhs, rhs } | SdfNode::ChamferUnion { lhs, rhs, .. } => {
+                lhs.bounds().union(rhs.bounds())
+            }
+            SdfNode::SmoothUnion { lhs, rhs, k } => {
+                lhs.bounds().union(rhs.bounds()).expand(*k * 0.5)
+            }
+            SdfNode::Subtract { lhs, .. } | SdfNode::ChamferSubtract { lhs, .. } => lhs.bounds(),
+            SdfNode::SmoothSubtract { lhs, k, .. } => lhs.bounds().expand(*k * 0.25),
+            SdfNode::Intersect { lhs, rhs } | SdfNode::SmoothIntersect { lhs, rhs, .. } => {
+                let a = lhs.bounds();
+                let b = rhs.bounds();
+                Aabb3::new(a.min.max(b.min), a.max.min(b.max))
+            }
+            SdfNode::Shell { inner, half_thickness } => inner.bounds().expand(*half_thickness),
+            SdfNode::RoundOffset { inner, radius } => inner.bounds().expand(*radius),
+            SdfNode::Translate { inner, offset } => {
+                let b = inner.bounds();
+                Aabb3::new(b.min + *offset, b.max + *offset)
+            }
+            SdfNode::RotateEulerDeg { inner, .. } | SdfNode::PolarArrayZ { inner, .. } => {
+                let b = inner.bounds();
+                let r = b.min.length().max(b.max.length());
+                Aabb3::new(Vec3::splat(-r), Vec3::splat(r))
+            }
+            SdfNode::ScaleUniform { inner, factor } => {
+                let b = inner.bounds();
+                let s = factor.abs();
+                Aabb3::new(b.min * s, b.max * s)
+            }
+            SdfNode::Mirror { inner, axis } => {
+                let b = inner.bounds();
+                match axis {
+                    Axis3::X => {
+                        let m = b.min.x.abs().max(b.max.x.abs());
+                        Aabb3::new(Vec3::xyz(-m, b.min.y, b.min.z), Vec3::xyz(m, b.max.y, b.max.z))
+                    }
+                    Axis3::Y => {
+                        let m = b.min.y.abs().max(b.max.y.abs());
+                        Aabb3::new(Vec3::xyz(b.min.x, -m, b.min.z), Vec3::xyz(b.max.x, m, b.max.z))
+                    }
+                    Axis3::Z => {
+                        let m = b.min.z.abs().max(b.max.z.abs());
+                        Aabb3::new(Vec3::xyz(b.min.x, b.min.y, -m), Vec3::xyz(b.max.x, b.max.y, m))
+                    }
+                }
+            }
+            SdfNode::TwistZ { inner, .. } | SdfNode::BendX { inner, .. } => {
+                let b = inner.bounds();
+                let xy = b.max.x.abs().max(b.min.x.abs()).hypot(b.max.y.abs().max(b.min.y.abs()));
+                Aabb3::new(Vec3::xyz(-xy, -xy, b.min.z), Vec3::xyz(xy, xy, b.max.z))
+            }
+            SdfNode::WithMaterial { inner, .. } => inner.bounds(),
+        }
+    }
+
+    /// Evaluates exact signed distance, smoothly blended PBR material, and analytic B-Rep lineage tag.
+    pub fn eval(&self, p: Vec3) -> SdfSample {
+        match self {
+            SdfNode::Sphere { radius, mat } => SdfSample {
+                dist: p.length() - *radius,
+                mat: *mat,
+                tag: AnalyticTag::Sphere { center: ZERO3, radius: *radius },
+            },
+            SdfNode::Box3 { half_extents, mat } => {
+                let d = sd_box_exact(p, *half_extents);
+                let ap = (p.abs() - *half_extents);
+                let normal = if ap.x >= ap.y && ap.x >= ap.z {
+                    Vec3::xyz(p.x.copysign(1.0), 0.0, 0.0)
+                } else if ap.y >= ap.z {
+                    Vec3::xyz(0.0, p.y.copysign(1.0), 0.0)
+                } else {
+                    Vec3::xyz(0.0, 0.0, p.z.copysign(1.0))
+                };
+                SdfSample {
+                    dist: d,
+                    mat: *mat,
+                    tag: AnalyticTag::Plane { normal, offset: 0.0 },
+                }
+            }
+            SdfNode::RoundedBox { half_extents, radius, mat } => SdfSample {
+                dist: sd_box_exact(p, *half_extents) - *radius,
+                mat: *mat,
+                tag: AnalyticTag::FreeformImplicit,
+            },
+            SdfNode::Cylinder { radius, half_height, axis, mat } => {
+                let (radial, axial, ax_vec) = match axis {
+                    Axis3::Z => (p.x.hypot(p.y), p.z.abs(), Vec3::xyz(0.0, 0.0, 1.0)),
+                    Axis3::Y => (p.x.hypot(p.z), p.y.abs(), Vec3::xyz(0.0, 1.0, 0.0)),
+                    Axis3::X => (p.y.hypot(p.z), p.x.abs(), Vec3::xyz(1.0, 0.0, 0.0)),
+                };
+                let dx = radial - *radius;
+                let dy = axial - *half_height;
+                let d = dx.max(dy).min(0.0) + Vec2::new(dx.max(0.0), dy.max(0.0)).length();
+                let tag = if dx > dy {
+                    AnalyticTag::Cylinder { origin: ZERO3, axis: ax_vec, radius: *radius }
+                } else {
+                    AnalyticTag::Plane { normal: ax_vec, offset: *half_height }
+                };
+                SdfSample { dist: d, mat: *mat, tag }
+            }
+            SdfNode::ConeFrustum { r_bottom, r_top, half_height, mat } => {
+                let q = Vec2::new(p.x.hypot(p.y), p.z);
+                let k1 = Vec2::new(*r_top, *half_height);
+                let k2 = Vec2::new(*r_top - *r_bottom, 2.0 * *half_height);
+                let r_cap = if q.y < 0.0 { *r_bottom } else { *r_top };
+                let ca = Vec2::new(q.x - q.x.min(r_cap), q.y.abs() - *half_height);
+                let denom = (k2.x * k2.x + k2.y * k2.y).max(1.0e-18);
+                let t = (((k1.x - q.x) * k2.x + (k1.y - q.y) * k2.y) / denom).clamp(0.0, 1.0);
+                let cb = Vec2::new(q.x - k1.x + k2.x * t, q.y - k1.y + k2.y * t);
+                let s = if cb.x < 0.0 && ca.y < 0.0 { -1.0 } else { 1.0 };
+                let d2 = (ca.x * ca.x + ca.y * ca.y).min(cb.x * cb.x + cb.y * cb.y);
+                SdfSample {
+                    dist: s * d2.sqrt(),
+                    mat: *mat,
+                    tag: AnalyticTag::Cone {
+                        apex: ZERO3,
+                        axis: Vec3::xyz(0.0, 0.0, 1.0),
+                        half_angle_rad: ((*r_bottom - *r_top) / (2.0 * *half_height).max(1.0e-12)).atan(),
+                    },
+                }
+            }
+            SdfNode::Torus { major_r, minor_r, mat } => {
+                let qx = p.x.hypot(p.y) - *major_r;
+                SdfSample {
+                    dist: qx.hypot(p.z) - *minor_r,
+                    mat: *mat,
+                    tag: AnalyticTag::Torus {
+                        center: ZERO3,
+                        axis: Vec3::xyz(0.0, 0.0, 1.0),
+                        major_r: *major_r,
+                        minor_r: *minor_r,
+                    },
+                }
+            }
+            SdfNode::Capsule { a, b, radius, mat } => {
+                let pa = p - *a;
+                let ba = *b - *a;
+                let baba = ba.length_sq().max(1.0e-18);
+                let h = (pa.dot(ba) / baba).clamp(0.0, 1.0);
+                SdfSample {
+                    dist: (pa - ba * h).length() - *radius,
+                    mat: *mat,
+                    tag: AnalyticTag::FreeformImplicit,
+                }
+            }
+            SdfNode::HexPrism { apothem, half_height, mat } => {
+                let kx = -0.8660254037844386_f64;
+                let ky = 0.5_f64;
+                let kz = 0.5773502691896258_f64;
+                let mut ax = p.x.abs();
+                let mut ay = p.y.abs();
+                let az = p.z.abs();
+                let dot_k = (kx * ax + ky * ay).min(0.0);
+                ax -= 2.0 * dot_k * kx;
+                ay -= 2.0 * dot_k * ky;
+                let cx = ax.clamp(-kz * *apothem, kz * *apothem);
+                let d1 = (ax - cx).hypot(ay - *apothem) * (if ay - *apothem < 0.0 { -1.0 } else { 1.0 });
+                let d2 = az - *half_height;
+                let d = d1.max(d2).min(0.0) + Vec2::new(d1.max(0.0), d2.max(0.0)).length();
+                SdfSample { dist: d, mat: *mat, tag: AnalyticTag::FreeformImplicit }
+            }
+            SdfNode::Extrude2D { outline, holes, z0, z1, mat } => {
+                let pt2 = Vec2::new(p.x, p.y);
+                let mut d2d = sd_polygon_2d(pt2, outline);
+                let mut i = 0;
+                while i < holes.len() {
+                    let dh = sd_polygon_2d(pt2, &holes[i]);
+                    d2d = d2d.max(-dh);
+                    i += 1;
+                }
+                let z_mid = (*z0 + *z1) * 0.5;
+                let hz = (*z1 - *z0).abs() * 0.5;
+                let dz = (p.z - z_mid).abs() - hz;
+                let d = d2d.max(dz).min(0.0) + Vec2::new(d2d.max(0.0), dz.max(0.0)).length();
+                SdfSample { dist: d, mat: *mat, tag: AnalyticTag::FreeformImplicit }
+            }
+            SdfNode::Gyroid { frequency, half_thickness, bounds, mat } => {
+                let s = frequency.abs().max(1.0e-6);
+                let sp = p * s;
+                let g = (sp.x.sin() * sp.y.cos() + sp.y.sin() * sp.z.cos() + sp.z.sin() * sp.x.cos()).abs() - (*half_thickness * s);
+                let dg = 0.55 * g / s;
+                let db = sd_box_exact(p, *bounds);
+                SdfSample {
+                    dist: dg.max(db),
+                    mat: *mat,
+                    tag: AnalyticTag::FreeformImplicit,
+                }
+            }
+            SdfNode::SchwarzP { frequency, half_thickness, bounds, mat } => {
+                let s = frequency.abs().max(1.0e-6);
+                let sp = p * s;
+                let g = (sp.x.cos() + sp.y.cos() + sp.z.cos()).abs() - (*half_thickness * s);
+                let dg = 0.55 * g / s;
+                let db = sd_box_exact(p, *bounds);
+                SdfSample {
+                    dist: dg.max(db),
+                    mat: *mat,
+                    tag: AnalyticTag::FreeformImplicit,
+                }
+            }
+            SdfNode::Union { lhs, rhs } => {
+                let a = lhs.eval(p);
+                let b = rhs.eval(p);
+                if a.dist <= b.dist { a } else { b }
+            }
+            SdfNode::Subtract { lhs, rhs } => {
+                let a = lhs.eval(p);
+                let b = rhs.eval(p);
+                let neg_b = -b.dist;
+                if a.dist >= neg_b {
+                    a
+                } else {
+                    SdfSample { dist: neg_b, mat: a.mat, tag: b.tag }
+                }
+            }
+            SdfNode::Intersect { lhs, rhs } => {
+                let a = lhs.eval(p);
+                let b = rhs.eval(p);
+                if a.dist >= b.dist { a } else { b }
+            }
+            SdfNode::SmoothUnion { lhs, rhs, k } => {
+                let a = lhs.eval(p);
+                let b = rhs.eval(p);
+                if *k <= 1.0e-9 {
+                    return if a.dist <= b.dist { a } else { b };
+                }
+                let h = (0.5 + 0.5 * (b.dist - a.dist) / *k).clamp(0.0, 1.0);
+                let dist = b.dist * (1.0 - h) + a.dist * h - *k * h * (1.0 - h);
+                SdfSample {
+                    dist,
+                    mat: b.mat.lerp(a.mat, h),
+                    tag: AnalyticTag::FreeformImplicit,
+                }
+            }
+            SdfNode::SmoothSubtract { lhs, rhs, k } => {
+                let a = lhs.eval(p);
+                let b = rhs.eval(p);
+                if *k <= 1.0e-9 {
+                    return SdfSample { dist: a.dist.max(-b.dist), mat: a.mat, tag: a.tag };
+                }
+                let h = (0.5 - 0.5 * (a.dist + b.dist) / *k).clamp(0.0, 1.0);
+                let dist = a.dist * (1.0 - h) + (-b.dist) * h + *k * h * (1.0 - h);
+                SdfSample {
+                    dist,
+                    mat: a.mat,
+                    tag: AnalyticTag::FreeformImplicit,
+                }
+            }
+            SdfNode::SmoothIntersect { lhs, rhs, k } => {
+                let a = lhs.eval(p);
+                let b = rhs.eval(p);
+                if *k <= 1.0e-9 {
+                    return if a.dist >= b.dist { a } else { b };
+                }
+                let h = (0.5 - 0.5 * (b.dist - a.dist) / *k).clamp(0.0, 1.0);
+                let dist = b.dist * (1.0 - h) + a.dist * h + *k * h * (1.0 - h);
+                SdfSample {
+                    dist,
+                    mat: b.mat.lerp(a.mat, h),
+                    tag: AnalyticTag::FreeformImplicit,
+                }
+            }
+            SdfNode::ChamferUnion { lhs, rhs, r } => {
+                let a = lhs.eval(p);
+                let b = rhs.eval(p);
+                let ch = (a.dist - *r + b.dist) * FRAC_1_SQRT_2;
+                let dist = a.dist.min(b.dist).min(ch);
+                SdfSample {
+                    dist,
+                    mat: if a.dist <= b.dist { a.mat } else { b.mat },
+                    tag: AnalyticTag::FreeformImplicit,
+                }
+            }
+            SdfNode::ChamferSubtract { lhs, rhs, r } => {
+                let a = lhs.eval(p);
+                let b = rhs.eval(p);
+                let ch = (a.dist + *r - b.dist) * FRAC_1_SQRT_2;
+                let dist = a.dist.max(-b.dist).max(ch);
+                SdfSample { dist, mat: a.mat, tag: AnalyticTag::FreeformImplicit }
+            }
+            SdfNode::Shell { inner, half_thickness } => {
+                let s = inner.eval(p);
+                SdfSample {
+                    dist: s.dist.abs() - *half_thickness,
+                    mat: s.mat,
+                    tag: AnalyticTag::FreeformImplicit,
+                }
+            }
+            SdfNode::RoundOffset { inner, radius } => {
+                let s = inner.eval(p);
+                SdfSample {
+                    dist: s.dist - *radius,
+                    mat: s.mat,
+                    tag: AnalyticTag::FreeformImplicit,
+                }
+            }
+            SdfNode::Translate { inner, offset } => inner.eval(p - *offset),
+            SdfNode::RotateEulerDeg { inner, deg } => {
+                let rx = -deg.x * (PI / 180.0);
+                let ry = -deg.y * (PI / 180.0);
+                let rz = -deg.z * (PI / 180.0);
+                // Inverse Z -> Y -> X rotation
+                let (sz, cz) = rz.sin_cos();
+                let x1 = cz * p.x - sz * p.y;
+                let y1 = sz * p.x + cz * p.y;
+                let z1 = p.z;
+                let (sy, cy) = ry.sin_cos();
+                let x2 = cy * x1 + sy * z1;
+                let y2 = y1;
+                let z2 = -sy * x1 + cy * z1;
+                let (sx, cx) = rx.sin_cos();
+                let q = Vec3::xyz(x2, cx * y2 - sx * z2, sx * y2 + cx * z2);
+                inner.eval(q)
+            }
+            SdfNode::ScaleUniform { inner, factor } => {
+                let s = factor.abs().max(1.0e-9);
+                let mut res = inner.eval(p / s);
+                res.dist *= s;
+                res
+            }
+            SdfNode::Mirror { inner, axis } => {
+                let q = match axis {
+                    Axis3::X => Vec3::xyz(p.x.abs(), p.y, p.z),
+                    Axis3::Y => Vec3::xyz(p.x, p.y.abs(), p.z),
+                    Axis3::Z => Vec3::xyz(p.x, p.y, p.z.abs()),
+                };
+                inner.eval(q)
+            }
+            SdfNode::TwistZ { inner, rate_rad_per_unit } => {
+                let ang = -*rate_rad_per_unit * p.z;
+                let (s, c) = ang.sin_cos();
+                let q = Vec3::xyz(c * p.x - s * p.y, s * p.x + c * p.y, p.z);
+                let mut res = inner.eval(q);
+                res.dist /= (1.0 + rate_rad_per_unit.abs() * p.x.hypot(p.y)).max(1.0);
+                res.tag = AnalyticTag::FreeformImplicit;
+                res
+            }
+            SdfNode::BendX { inner, curvature } => {
+                let ang = -*curvature * p.x;
+                let (s, c) = ang.sin_cos();
+                let q = Vec3::xyz(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
+                let mut res = inner.eval(q);
+                res.tag = AnalyticTag::FreeformImplicit;
+                res
+            }
+            SdfNode::PolarArrayZ { inner, count } => {
+                let n = (*count).max(1) as f64;
+                let sector = TAU / n;
+                let r = p.x.hypot(p.y);
+                let theta = p.y.atan2(p.x);
+                let shifted = theta + sector * 0.5;
+                let folded = shifted - sector * (shifted / sector).floor() - sector * 0.5;
+                let (s, c) = folded.sin_cos();
+                let mut res = inner.eval(Vec3::xyz(r * c, r * s, p.z));
+                res.tag = AnalyticTag::FreeformImplicit;
+                res
+            }
+            SdfNode::WithMaterial { inner, mat } => {
+                let mut res = inner.eval(p);
+                res.mat = *mat;
+                res
+            }
+        }
+    }
+
+    /// Conservative cell-box interval bound `[lo, hi]` for adaptive octree pruning.
+    pub fn eval_cell_interval(&self, cell: Aabb3) -> Interval {
+        let s = self.eval(cell.center());
+        let lip = self.lipschitz_bound();
+        Interval::point(s.dist).widen(lip * cell.half_diagonal())
+    }
+
+    /// Central-difference unit gradient normal for Hermite Dual Contouring QEF placement.
+    pub fn gradient_normal(&self, p: Vec3, eps: f64) -> Vec3 {
+        let h = eps.max(1.0e-6);
+        let dx = self.eval(Vec3::xyz(p.x + h, p.y, p.z)).dist - self.eval(Vec3::xyz(p.x - h, p.y, p.z)).dist;
+        let dy = self.eval(Vec3::xyz(p.x, p.y + h, p.z)).dist - self.eval(Vec3::xyz(p.x, p.y - h, p.z)).dist;
+        let dz = self.eval(Vec3::xyz(p.x, p.y, p.z + h)).dist - self.eval(Vec3::xyz(p.x, p.y, p.z - h)).dist;
+        Vec3::xyz(dx, dy, dz).normalized_or(Vec3::xyz(0.0, 0.0, 1.0))
+    }
+}

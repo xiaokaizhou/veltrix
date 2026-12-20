@@ -1,0 +1,9 @@
+# Upgrades Sculta bench/csg/bracket_agent.sculta with native C1 smooth structural fillet (k=10mm)
+units("mm")
+base = rbox(116, 76, 4, r=1, at=(0, 0, 3))
+wall = rbox(5, 76, 58, r=1, at=(-56.5, 0, 30))
+bracket = base
+  | sadd(wall, k=10)
+  | cut(rbox(52, 32, 6, r=2, at=(14, 0, 5.5)))
+  | cut(cyl(4.2, 28), at=[(-25 + 30*(i%3), -26 + 52*floor(i/3), 3) for i in range(6)])
+  | mat("anodized_blue", color=(0.24, 0.52, 0.86, 1.0), metallic=0.62, roughness=0.28)

@@ -1,0 +1,119 @@
+#![dialect(Rust)]
+
+//! Transactional Scene Graph with `O(1)` Copy-on-Write (`Arc<ScenePart>`) Snapshots
+//! and Strict Post-Evaluation Invariant Rollback.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use crate::invariants::MeshInvariants;
+use crate::qef_dc::{extract_manifold_mesh, ExtractedMesh};
+use crate::sdf::SdfNode;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum LengthUnit {
+    Millimeters,
+    Centimeters,
+    Meters,
+    Inches,
+}
+
+impl LengthUnit {
+    pub fn to_meters(self) -> f64 {
+        match self {
+            LengthUnit::Millimeters => 0.001,
+            LengthUnit::Centimeters => 0.01,
+            LengthUnit::Meters => 1.0,
+            LengthUnit::Inches => 0.0254,
+        }
+    }
+}
+
+#[derive(Drop, Clone)]
+pub struct ScenePart {
+    pub name: String,
+    pub group_path: Vec<String>,
+    pub sdf: SdfNode,
+    pub mesh: ExtractedMesh,
+    pub invariants: MeshInvariants,
+}
+
+#[derive(Drop, Clone)]
+pub struct SceneSnapshot {
+    pub label: String,
+    pub unit: LengthUnit,
+    pub op_counter: u64,
+    pub parts: BTreeMap<String, Arc<ScenePart>>,
+    pub scalars: BTreeMap<String, f64>,
+}
+
+#[derive(Drop)]
+pub struct Scene {
+    pub unit: LengthUnit,
+    pub resolution: usize,
+    pub strict: bool,
+    pub op_counter: u64,
+    pub parts: BTreeMap<String, Arc<ScenePart>>,
+    pub scalars: BTreeMap<String, f64>,
+    history: Vec<SceneSnapshot>,
+}
+
+impl Scene {
+    pub fn new(resolution: usize, strict: bool) -> Scene {
+        Scene {
+            unit: LengthUnit::Millimeters,
+            resolution: resolution.clamp(16, 256),
+            strict,
+            op_counter: 0,
+            parts: BTreeMap::new(),
+            scalars: BTreeMap::new(),
+            history: Vec::new(),
+        }
+    }
+
+    pub fn checkpoint(&mut self, label: &str) {
+        self.history.push(SceneSnapshot {
+            label: label.to_string(),
+            unit: self.unit,
+            op_counter: self.op_counter,
+            parts: self.parts.clone(), // O(1) Arc refcount clone per part
+            scalars: self.scalars.clone(),
+        });
+    }
+
+    pub fn undo(&mut self) -> bool {
+        if let Some(snap) = self.history.pop() {
+            self.unit = snap.unit;
+            self.op_counter = snap.op_counter;
+            self.parts = snap.parts;
+            self.scalars = snap.scalars;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn upsert_part(&mut self, name: &str, group_path: Vec<String>, sdf: SdfNode) -> Result<MeshInvariants, String> {
+        self.checkpoint(name);
+        let mesh = extract_manifold_mesh(&sdf, self.resolution);
+        let inv = MeshInvariants::compute(&mesh);
+
+        if self.strict && !inv.is_strict_manifold() {
+            let _ = self.undo();
+            return Err(format!(
+                "VELTRIX_STRICT_INVARIANT_FAILED on part '{}': boundary_edges={}, non_manifold_edges={}, degen={}, vol={:.6}",
+                name, inv.boundary_edges, inv.non_manifold_edges, inv.degenerate_faces, inv.signed_volume
+            ));
+        }
+
+        self.op_counter += 1;
+        let part = ScenePart {
+            name: name.to_string(),
+            group_path,
+            sdf,
+            mesh,
+            invariants: inv,
+        };
+        self.parts.insert(name.to_string(), Arc::new(part));
+        Ok(inv)
+    }
+}

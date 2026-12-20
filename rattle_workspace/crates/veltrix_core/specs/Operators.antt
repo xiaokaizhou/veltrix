@@ -1,0 +1,40 @@
+-- Copyright 2026 Veltrix Contributors
+-- SPDX-License-Identifier: Apache-2.0
+-- Formal IEEE 754 binary64 vector & interval arithmetic contracts for Veltrix SDF evaluation.
+
+from Rattle.core.specs.Numbers.F64.Operators use IsDifference, IsProduct, IsQuotient, IsSum
+from Rattle.core.specs.Numbers.F64.Properties use IsFinite, IsNotNan
+pub from Rattle.veltrix_core.types use vec-Vec3 as Vec3, vec-Interval as Interval
+
+abbrev pub Operation : Type 1
+Operation = (a b result : F64) → Type 0
+
+abbrev pub Sum : Operation
+Sum = IsSum
+
+abbrev pub Difference : Operation
+Difference = IsDifference
+
+abbrev pub Product : Operation
+Product = IsProduct
+
+abbrev pub Quotient : Operation
+Quotient = IsQuotient
+
+abbrev pub IsFiniteVec3 : Vec3 → Type 0
+IsFiniteVec3 v = IsFinite v.x × IsFinite v.y × IsFinite v.z
+
+abbrev pub NonNanSample : F64 → Type 0
+NonNanSample d = IsNotNan d
+
+abbrev pub ValidInterval : Interval → Type 0
+ValidInterval iv = IsNotNan iv.lo × IsNotNan iv.hi × (iv.lo ≤ iv.hi)
+
+abbrev pub Each : Operation → (u v result : Vec3) → Type 0
+Each Is u v result = Is u.x v.x result.x × Is u.y v.y result.y × Is u.z v.z result.z
+
+abbrev pub Dot : (u v : Vec3) (result : F64) → Type 0
+Dot u v result =
+    (x y z xy : F64) × Sum xy z result
+    × Sum x y xy
+    × Each Product u v (record { x = x; y = y; z = z })

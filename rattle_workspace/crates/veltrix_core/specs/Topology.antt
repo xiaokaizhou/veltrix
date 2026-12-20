@@ -1,0 +1,21 @@
+-- Copyright 2026 Veltrix Contributors
+-- SPDX-License-Identifier: Apache-2.0
+-- Topological invariants for closed orientable 2-manifold triangle meshes extracted by Veltrix.
+
+pub from Rattle.veltrix_core.types use invariants-MeshInvariants as MeshInvariants
+
+-- Every undirected edge in a closed watertight 2-manifold has 0 boundary edges and 0 non-manifold edges.
+abbrev pub IsClosedManifold2 : MeshInvariants → Type 0
+IsClosedManifold2 inv =
+    (inv.boundary_edges ≡ 0)
+    × (inv.non_manifold_edges ≡ 0)
+    × (inv.degenerate_faces ≡ 0)
+    × (inv.non_finite_vertices ≡ 0)
+
+-- For any closed orientable surface with V vertices, E edges, F triangles: 3 * F == 2 * E.
+abbrev pub HalfEdgeBalance : (edges triangles : ℕ) → Type 0
+HalfEdgeBalance edges triangles = (3 * triangles) ≡ (2 * edges)
+
+-- Euler-Poincare relation chi = V - E + F = 2 - 2g for genus g >= 0.
+abbrev pub EulerCharacteristic : (v e f : ℤ) (chi : ℤ) → Type 0
+EulerCharacteristic v e f chi = chi ≡ ((v - e) + f)

@@ -1,0 +1,7 @@
+# Torture Test for Sculta Issue #802:
+# Subtracting an equal-radius sphere (r=24) on a cylinder's axis (r=24) fails in Sculta v0.4.7
+# with self-intersection / SCULTA_BOOLEAN_APPROXIMATE. Veltrix solves it with 0 boundary edges.
+units("mm")
+torture_802 = cyl(24, 70)
+  | cut(sphere(24, at=(0, 0, 35)))
+  | mat("titanium_copper", color=(0.78, 0.45, 0.22, 1.0), metallic=0.58, roughness=0.30)

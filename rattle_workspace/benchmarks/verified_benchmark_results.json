@@ -1,0 +1,5 @@
+[
+  {"name":"01_cnc_smooth_bracket","res":56,"ms":118.414,"vertices":11080,"edges":33270,"triangles":22180,"euler_chi":-10,"boundary_edges":0,"non_manifold_edges":0,"volume_mm3":77001.337,"area_mm2":30972.017,"glb_bytes":710448},
+  {"name":"02_sculta_issue_802","res":56,"ms":37.075,"vertices":12676,"edges":38040,"triangles":25360,"euler_chi":-4,"boundary_edges":0,"non_manifold_edges":0,"volume_mm3":97469.941,"area_mm2":14728.660,"glb_bytes":812448},
+  {"name":"03_gyroid_tpms_core","res":56,"ms":79.327,"vertices":26596,"edges":79902,"triangles":53268,"euler_chi":-38,"boundary_edges":0,"non_manifold_edges":0,"volume_mm3":16410.849,"area_mm2":18736.748,"glb_bytes":1704148}
+]

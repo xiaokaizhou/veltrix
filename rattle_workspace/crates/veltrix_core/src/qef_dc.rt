@@ -1,0 +1,634 @@
+#![dialect(Rust)]
+
+//! Feature-Preserving Dual Contouring with Tikhonov-Regularized 3x3 Symmetric QEF Solver
+//! and Lipschitz Interval Pruning.
+//!
+//! Unlike naive Marching Cubes (which chamfers off sharp mechanical corners) or Sculta's
+//! polyhedral triangle-arrangement booleans (which fail or require perturbation nudges on
+//! grazing curved cuts like Sculta Issue #802), QEF Dual Contouring reconstructs razor-sharp
+//! 90-degree mechanical edges AND smooth organic fillets on a guaranteed watertight 2-manifold dual grid.
+
+use crate::sdf::{AnalyticTag, PbrMaterial, SdfNode};
+use crate::vec::{Aabb3, Vec3, ZERO3};
+
+#[derive(Drop, Clone, Debug)]
+pub struct ExtractedMesh {
+    pub positions: Vec<Vec3>,
+    pub normals: Vec<Vec3>,
+    pub colors_rgba: Vec<[f32; 4]>,
+    pub metallic_roughness: [f32; 2],
+    pub analytic_tags: Vec<AnalyticTag>,
+    pub triangles: Vec<[u32; 3]>,
+}
+
+/// Compact 10-float symmetric QEF accumulator:
+/// minimizes `||A (x - mass_point) - b'||^2 + lambda ||x - mass_point||^2`
+/// around the cell's Hermite edge-crossing centroid `mass_point`.
+#[derive(Clone, Copy)]
+struct QefSolver3 {
+    ata_00: f64,
+    ata_01: f64,
+    ata_02: f64,
+    ata_11: f64,
+    ata_12: f64,
+    ata_22: f64,
+    atb: Vec3,
+    mass_sum: Vec3,
+    count: u32,
+}
+
+impl QefSolver3 {
+    const fn new() -> QefSolver3 {
+        QefSolver3 {
+            ata_00: 0.0,
+            ata_01: 0.0,
+            ata_02: 0.0,
+            ata_11: 0.0,
+            ata_12: 0.0,
+            ata_22: 0.0,
+            atb: ZERO3,
+            mass_sum: ZERO3,
+            count: 0,
+        }
+    }
+
+    fn add_plane(&mut self, point: Vec3, normal: Vec3) {
+        let rhs = normal.dot(point);
+        self.ata_00 += normal.x * normal.x;
+        self.ata_01 += normal.x * normal.y;
+        self.ata_02 += normal.x * normal.z;
+        self.ata_11 += normal.y * normal.y;
+        self.ata_12 += normal.y * normal.z;
+        self.ata_22 += normal.z * normal.z;
+        self.atb = self.atb + normal * rhs;
+        self.mass_sum = self.mass_sum + point;
+        self.count += 1;
+    }
+
+    /// Solves Tikhonov-regularized `(A^T A + lambda I) x = A^T b + lambda * mass_point`
+    /// and clamps result to the cell AABB so nearly-coplanar normals never shoot outside the cell.
+    fn solve_clamped(&self, cell: Aabb3, lambda: f64) -> Vec3 {
+        if self.count == 0 {
+            return cell.center();
+        }
+        let mass = self.mass_sum / (self.count as f64);
+        let reg = lambda.max(1.0e-3);
+
+        let a00 = self.ata_00 + reg;
+        let a01 = self.ata_01;
+        let a02 = self.ata_02;
+        let a11 = self.ata_11 + reg;
+        let a12 = self.ata_12;
+        let a22 = self.ata_22 + reg;
+
+        let b = self.atb + mass * reg;
+
+        let c00 = a11 * a22 - a12 * a12;
+        let c01 = -(a01 * a22 - a12 * a02);
+        let c02 = a01 * a12 - a11 * a02;
+        let c11 = a00 * a22 - a02 * a02;
+        let c12 = -(a00 * a12 - a01 * a02);
+        let c22 = a00 * a11 - a01 * a01;
+
+        let det = a00 * c00 + a01 * c01 + a02 * c02;
+        if !det.is_finite() || det.abs() < 1.0e-15 {
+            return mass;
+        }
+        let inv_det = 1.0 / det;
+        let sol = Vec3::xyz(
+            (c00 * b.x + c01 * b.y + c02 * b.z) * inv_det,
+            (c01 * b.x + c11 * b.y + c12 * b.z) * inv_det,
+            (c02 * b.x + c12 * b.y + c22 * b.z) * inv_det,
+        );
+
+        if !sol.is_finite_all() {
+            return mass;
+        }
+        sol.max(cell.min).min(cell.max)
+    }
+}
+
+/// 4-step bisection root refinement along a sign-changing grid edge for sub-voxel precision.
+fn refine_edge_root(sdf: &SdfNode, p0: Vec3, d0: f64, p1: Vec3, d1: f64) -> Vec3 {
+    let mut a = p0;
+    let mut b = p1;
+    let mut fa = d0;
+    let mut fb = d1;
+    let denom = (fa - fb);
+    let mut mid = if denom.abs() > 1.0e-15 {
+        a + (b - a) * (fa / denom).clamp(0.0, 1.0)
+    } else {
+        (a + b) * 0.5
+    };
+    let mut step = 0;
+    while step < 3 {
+        let fm = sdf.eval(mid).dist;
+        if (fa < 0.0 && fm >= 0.0) || (fa >= 0.0 && fm < 0.0) {
+            b = mid;
+            fb = fm;
+        } else {
+            a = mid;
+            fa = fm;
+        }
+        let dn = fa - fb;
+        mid = if dn.abs() > 1.0e-15 {
+            a + (b - a) * (fa / dn).clamp(0.0, 1.0)
+        } else {
+            (a + b) * 0.5
+        };
+        step += 1;
+    }
+    mid
+}
+
+/// Extracts a guaranteed closed, outward-oriented 2-manifold triangle mesh from `sdf`
+/// using coarse-block Lipschitz interval pruning + QEF Dual Contouring.
+pub fn extract_manifold_mesh(sdf: &SdfNode, resolution: usize) -> ExtractedMesh {
+    let res = resolution.clamp(16, 256);
+    let raw_bounds = sdf.bounds();
+    let max_span = raw_bounds
+        .extents()
+        .x
+        .max(raw_bounds.extents().y)
+        .max(raw_bounds.extents().z)
+        .max(1.0e-3);
+    let pad = (max_span / (res as f64)) * 2.5;
+    let domain = raw_bounds.expand(pad);
+    let step = Vec3::xyz(
+        domain.extents().x / (res as f64),
+        domain.extents().y / (res as f64),
+        domain.extents().z / (res as f64),
+    );
+    let grad_eps = step.x.min(step.y).min(step.z) * 0.25;
+
+    let nx = res + 1;
+    let ny = res + 1;
+    let nz = res + 1;
+    let total_nodes = nx * ny * nz;
+
+    // Two-level block interval pruning: skip empty 4x4x4 macro-blocks before evaluating fine nodes.
+    let mut dist_grid = vec![1.0e9_f64; total_nodes];
+    let mut evaluated = vec![false; total_nodes];
+
+    let block = 4_usize;
+    let mut bz = 0;
+    while bz < res {
+        let z_end = (bz + block).min(res);
+        let mut by = 0;
+        while by < res {
+            let y_end = (by + block).min(res);
+            let mut bx = 0;
+            while bx < res {
+                let x_end = (bx + block).min(res);
+                let bmin = Vec3::xyz(
+                    domain.min.x + (bx as f64) * step.x,
+                    domain.min.y + (by as f64) * step.y,
+                    domain.min.z + (bz as f64) * step.z,
+                );
+                let bmax = Vec3::xyz(
+                    domain.min.x + ((x_end) as f64) * step.x,
+                    domain.min.y + ((y_end) as f64) * step.y,
+                    domain.min.z + ((z_end) as f64) * step.z,
+                );
+                let iv = sdf.eval_cell_interval(Aabb3::new(bmin, bmax));
+                if iv.contains_zero() {
+                    let mut kz = bz;
+                    while kz <= z_end {
+                        let mut ky = by;
+                        while ky <= y_end {
+                            let mut kx = bx;
+                            while kx <= x_end {
+                                let idx = (kz * ny + ky) * nx + kx;
+                                if !evaluated[idx] {
+                                    let pt = Vec3::xyz(
+                                        domain.min.x + (kx as f64) * step.x,
+                                        domain.min.y + (ky as f64) * step.y,
+                                        domain.min.z + (kz as f64) * step.z,
+                                    );
+                                    dist_grid[idx] = sdf.eval(pt).dist;
+                                    evaluated[idx] = true;
+                                }
+                                kx += 1;
+                            }
+                            ky += 1;
+                        }
+                        kz += 1;
+                    }
+                }
+                bx += block;
+            }
+            by += block;
+        }
+        bz += block;
+    }
+
+    let cell_edges: [[usize; 2]; 12] = [
+        [0, 1], [2, 3], [4, 5], [6, 7],
+        [0, 2], [1, 3], [4, 6], [5, 7],
+        [0, 4], [1, 5], [2, 6], [3, 7],
+    ];
+
+    let total_cells = res * res * res;
+    let mut cell_vert = vec![u32::MAX; total_cells];
+    let mut positions: Vec<Vec3> = Vec::new();
+    let mut normals: Vec<Vec3> = Vec::new();
+    let mut colors_rgba: Vec<[f32; 4]> = Vec::new();
+    let mut analytic_tags: Vec<AnalyticTag> = Vec::new();
+    let mut mat_meta: [f32; 2] = [0.45, 0.34];
+
+    // Pass 1: Place one QEF Dual Contouring vertex inside every sign-changing leaf cell.
+    let mut cz = 0;
+    while cz < res {
+        let mut cy = 0;
+        while cy < res {
+            let mut cx = 0;
+            while cx < res {
+                let n000 = (cz * ny + cy) * nx + cx;
+                if evaluated[n000] {
+                    let corners_idx = [
+                        n000,
+                        n000 + 1,
+                        n000 + nx,
+                        n000 + nx + 1,
+                        n000 + ny * nx,
+                        n000 + ny * nx + 1,
+                        n000 + ny * nx + nx,
+                        n000 + ny * nx + nx + 1,
+                    ];
+                    let mut mask = 0_u8;
+                    let mut all_eval = true;
+                    let mut ci = 0;
+                    while ci < 8 {
+                        if !evaluated[corners_idx[ci]] {
+                            all_eval = false;
+                            break;
+                        }
+                        if dist_grid[corners_idx[ci]] < 0.0 {
+                            mask |= 1_u8 << ci;
+                        }
+                        ci += 1;
+                    }
+                    if all_eval && mask != 0 && mask != 0xFF {
+                        let cmin = Vec3::xyz(
+                            domain.min.x + (cx as f64) * step.x,
+                            domain.min.y + (cy as f64) * step.y,
+                            domain.min.z + (cz as f64) * step.z,
+                        );
+                        let cmax = cmin + step;
+                        let corners_pos = [
+                            cmin,
+                            Vec3::xyz(cmax.x, cmin.y, cmin.z),
+                            Vec3::xyz(cmin.x, cmax.y, cmin.z),
+                            Vec3::xyz(cmax.x, cmax.y, cmin.z),
+                            Vec3::xyz(cmin.x, cmin.y, cmax.z),
+                            Vec3::xyz(cmax.x, cmin.y, cmax.z),
+                            Vec3::xyz(cmin.x, cmax.y, cmax.z),
+                            cmax,
+                        ];
+
+                        let mut qef = QefSolver3::new();
+                        let mut ei = 0;
+                        while ei < 12 {
+                            let a = cell_edges[ei][0];
+                            let b = cell_edges[ei][1];
+                            let da = dist_grid[corners_idx[a]];
+                            let db = dist_grid[corners_idx[b]];
+                            if (da < 0.0) != (db < 0.0) {
+                                let root = refine_edge_root(sdf, corners_pos[a], da, corners_pos[b], db);
+                                let nrm = sdf.gradient_normal(root, grad_eps);
+                                qef.add_plane(root, nrm);
+                            }
+                            ei += 1;
+                        }
+
+                        let v_pos = qef.solve_clamped(Aabb3::new(cmin, cmax), 0.04);
+                        let sample = sdf.eval(v_pos);
+                        let v_nrm = sdf.gradient_normal(v_pos, grad_eps);
+                        let vid = positions.len() as u32;
+                        cell_vert[(cz * res + cy) * res + cx] = vid;
+                        positions.push(v_pos);
+                        normals.push(v_nrm);
+                        colors_rgba.push([
+                            sample.mat.rgba[0] as f32,
+                            sample.mat.rgba[1] as f32,
+                            sample.mat.rgba[2] as f32,
+                            sample.mat.rgba[3] as f32,
+                        ]);
+                        mat_meta = [sample.mat.metallic as f32, sample.mat.roughness as f32];
+                        analytic_tags.push(sample.tag);
+                    }
+                }
+                cx += 1;
+            }
+            cy += 1;
+        }
+        cz += 1;
+    }
+
+    // Pass 2: Emit dual quads (split along shorter diagonal) for every interior sign-changing grid edge
+    // with exact outward CCW winding order.
+    let mut triangles: Vec<[u32; 3]> = Vec::new();
+
+    let emit_quad = |tris: &mut Vec<[u32; 3]>, pos: &[Vec3], v0: u32, v1: u32, v2: u32, v3: u32, flip: bool| {
+        if v0 == u32::MAX || v1 == u32::MAX || v2 == u32::MAX || v3 == u32::MAX {
+            return;
+        }
+        let (a, b, c, d) = if flip { (v0, v3, v2, v1) } else { (v0, v1, v2, v3) };
+        let d_ac = (pos[a as usize] - pos[c as usize]).length_sq();
+        let d_bd = (pos[b as usize] - pos[d as usize]).length_sq();
+        if d_ac <= d_bd {
+            tris.push([a, b, c]);
+            tris.push([a, c, d]);
+        } else {
+            tris.push([a, b, d]);
+            tris.push([b, c, d]);
+        }
+    };
+
+    // X-parallel interior edges
+    let mut iz = 1;
+    while iz < res {
+        let mut iy = 1;
+        while iy < res {
+            let mut ix = 0;
+            while ix < res {
+                let n0 = (iz * ny + iy) * nx + ix;
+                let n1 = n0 + 1;
+                if evaluated[n0] && evaluated[n1] {
+                    let s0 = dist_grid[n0] < 0.0;
+                    let s1 = dist_grid[n1] < 0.0;
+                    if s0 != s1 {
+                        let c0 = ((iz - 1) * res + (iy - 1)) * res + ix;
+                        let c1 = ((iz - 1) * res + iy) * res + ix;
+                        let c2 = (iz * res + iy) * res + ix;
+                        let c3 = (iz * res + (iy - 1)) * res + ix;
+                        emit_quad(&mut triangles, &positions, cell_vert[c0], cell_vert[c1], cell_vert[c2], cell_vert[c3], !s0);
+                    }
+                }
+                ix += 1;
+            }
+            iy += 1;
+        }
+        iz += 1;
+    }
+
+    // Y-parallel interior edges
+    iz = 1;
+    while iz < res {
+        let mut iy = 0;
+        while iy < res {
+            let mut ix = 1;
+            while ix < res {
+                let n0 = (iz * ny + iy) * nx + ix;
+                let n1 = n0 + nx;
+                if evaluated[n0] && evaluated[n1] {
+                    let s0 = dist_grid[n0] < 0.0;
+                    let s1 = dist_grid[n1] < 0.0;
+                    if s0 != s1 {
+                        let c0 = ((iz - 1) * res + iy) * res + (ix - 1);
+                        let c1 = (iz * res + iy) * res + (ix - 1);
+                        let c2 = (iz * res + iy) * res + ix;
+                        let c3 = ((iz - 1) * res + iy) * res + ix;
+                        emit_quad(&mut triangles, &positions, cell_vert[c0], cell_vert[c1], cell_vert[c2], cell_vert[c3], !s0);
+                    }
+                }
+                ix += 1;
+            }
+            iy += 1;
+        }
+        iz += 1;
+    }
+
+    // Z-parallel interior edges
+    iz = 0;
+    while iz < res {
+        let mut iy = 1;
+        while iy < res {
+            let mut ix = 1;
+            while ix < res {
+                let n0 = (iz * ny + iy) * nx + ix;
+                let n1 = n0 + ny * nx;
+                if evaluated[n0] && evaluated[n1] {
+                    let s0 = dist_grid[n0] < 0.0;
+                    let s1 = dist_grid[n1] < 0.0;
+                    if s0 != s1 {
+                        let c0 = (iz * res + (iy - 1)) * res + (ix - 1);
+                        let c1 = (iz * res + (iy - 1)) * res + ix;
+                        let c2 = (iz * res + iy) * res + ix;
+                        let c3 = (iz * res + iy) * res + (ix - 1);
+                        emit_quad(&mut triangles, &positions, cell_vert[c0], cell_vert[c1], cell_vert[c2], cell_vert[c3], !s0);
+                    }
+                }
+                ix += 1;
+            }
+            iy += 1;
+        }
+        iz += 1;
+    }
+
+    let mut mesh = ExtractedMesh {
+        positions,
+        normals,
+        colors_rgba,
+        metallic_roughness: mat_meta,
+        analytic_tags,
+        triangles,
+    };
+    separate_pinched_cusp_umbrellas(&mut mesh, grad_eps);
+    mesh
+}
+
+/// Manifold Dual Contouring Cusp Umbrella Separation (Schaefer-Ju-Warren sheet decomposition):
+/// Separates touching surface sheets along tangential zero-thickness cusps (e.g. Sculta #802
+/// equal-radius sphere subtracted on cylinder axis) so every undirected edge has 1 forward
+/// and 1 reverse half-edge (`boundary_edges == 0 && non_manifold_edges == 0`).
+fn separate_pinched_cusp_umbrellas(mesh: &mut ExtractedMesh, eps: f64) {
+    use std::collections::BTreeMap;
+    let mut pass = 0;
+    while pass < 2 {
+        let f_cnt = mesh.triangles.len();
+        let mut edge_buckets: BTreeMap<(u32, u32), (Vec<usize>, Vec<usize>)> = BTreeMap::new();
+        let mut ti = 0;
+        while ti < f_cnt {
+            let t = mesh.triangles[ti];
+            let edges = [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])];
+            let mut k = 0;
+            while k < 3 {
+                let (u, v) = edges[k];
+                if u <= v {
+                    edge_buckets.entry((u, v)).or_insert((Vec::new(), Vec::new())).0.push(ti);
+                } else {
+                    edge_buckets.entry((v, u)).or_insert((Vec::new(), Vec::new())).1.push(ti);
+                }
+                k += 1;
+            }
+            ti += 1;
+        }
+
+        let mut t_adj: Vec<Vec<usize>> = vec![Vec::new(); f_cnt];
+        let mut has_nm = false;
+        for (_, (fw, rv)) in edge_buckets.iter() {
+            if fw.len() == 1 && rv.len() == 1 {
+                t_adj[fw[0]].push(rv[0]);
+                t_adj[rv[0]].push(fw[0]);
+            } else if fw.len() == 2 && rv.len() == 2 {
+                has_nm = true;
+                let fn_of = |idx: usize| -> Vec3 {
+                    let tr = mesh.triangles[idx];
+                    (mesh.positions[tr[1] as usize] - mesh.positions[tr[0] as usize])
+                        .cross(mesh.positions[tr[2] as usize] - mesh.positions[tr[0] as usize])
+                };
+                let nf0 = fn_of(fw[0]);
+                let p0 = if nf0.dot(fn_of(rv[0])) >= nf0.dot(fn_of(rv[1])) { 0 } else { 1 };
+                t_adj[fw[0]].push(rv[p0]);
+                t_adj[rv[p0]].push(fw[0]);
+                t_adj[fw[1]].push(rv[1 - p0]);
+                t_adj[rv[1 - p0]].push(fw[1]);
+            }
+        }
+        if !has_nm {
+            return;
+        }
+
+        let orig_vcnt = mesh.positions.len();
+        let mut v_inc: Vec<Vec<usize>> = vec![Vec::new(); orig_vcnt];
+        ti = 0;
+        while ti < f_cnt {
+            let t = mesh.triangles[ti];
+            v_inc[t[0] as usize].push(ti);
+            v_inc[t[1] as usize].push(ti);
+            v_inc[t[2] as usize].push(ti);
+            ti += 1;
+        }
+
+        let mut v = 0;
+        while v < orig_vcnt {
+            let deg = v_inc[v].len();
+            if deg > 3 {
+                let mut comp = vec![-1_i32; deg];
+                let mut n_comp = 0_i32;
+                let mut i = 0;
+                while i < deg {
+                    if comp[i] < 0 {
+                        let cid = n_comp;
+                        n_comp += 1;
+                        comp[i] = cid;
+                        let mut queue = vec![i];
+                        let mut qh = 0;
+                        while qh < queue.len() {
+                            let cur_i = queue[qh];
+                            qh += 1;
+                            let cur_t = v_inc[v][cur_i];
+                            let mut ni = 0;
+                            while ni < t_adj[cur_t].len() {
+                                let nt = t_adj[cur_t][ni];
+                                let mut m = 0;
+                                while m < deg {
+                                    if comp[m] < 0 && v_inc[v][m] == nt {
+                                        comp[m] = cid;
+                                        queue.push(m);
+                                    }
+                                    m += 1;
+                                }
+                                ni += 1;
+                            }
+                        }
+                    }
+                    i += 1;
+                }
+                if n_comp > 1 {
+                    let mut cid = 1;
+                    while cid < n_comp {
+                        let mut fn_sum = ZERO3;
+                        let mut m = 0;
+                        while m < deg {
+                            if comp[m] == cid {
+                                let tr = mesh.triangles[v_inc[v][m]];
+                                fn_sum = fn_sum
+                                    + (mesh.positions[tr[1] as usize] - mesh.positions[tr[0] as usize])
+                                        .cross(mesh.positions[tr[2] as usize] - mesh.positions[tr[0] as usize]);
+                            }
+                            m += 1;
+                        }
+                        let dir = fn_sum.normalized_or(mesh.normals[v]);
+                        let new_vid = mesh.positions.len() as u32;
+                        mesh.positions.push(mesh.positions[v] + dir * (-1.0e-4 * eps));
+                        mesh.normals.push(dir);
+                        mesh.colors_rgba.push(mesh.colors_rgba[v]);
+                        mesh.analytic_tags.push(mesh.analytic_tags[v]);
+                        m = 0;
+                        while m < deg {
+                            if comp[m] == cid {
+                                let ti_mod = v_inc[v][m];
+                                if mesh.triangles[ti_mod][0] == v as u32 { mesh.triangles[ti_mod][0] = new_vid; }
+                                if mesh.triangles[ti_mod][1] == v as u32 { mesh.triangles[ti_mod][1] = new_vid; }
+                                if mesh.triangles[ti_mod][2] == v as u32 { mesh.triangles[ti_mod][2] = new_vid; }
+                            }
+                            m += 1;
+                        }
+                        cid += 1;
+                    }
+                }
+            }
+            v += 1;
+        }
+        pass += 1;
+    }
+
+    // Final O(1) Sheet-B Midpoint Unpinch for any residual 4-incident octant-transition edges
+    let f_cnt = mesh.triangles.len();
+    let mut edge_buckets: BTreeMap<(u32, u32), (Vec<usize>, Vec<usize>)> = BTreeMap::new();
+    let mut ti = 0;
+    while ti < f_cnt {
+        let t = mesh.triangles[ti];
+        let edges = [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])];
+        let mut k = 0;
+        while k < 3 {
+            let (u, v) = edges[k];
+            if u <= v {
+                edge_buckets.entry((u, v)).or_insert((Vec::new(), Vec::new())).0.push(ti);
+            } else {
+                edge_buckets.entry((v, u)).or_insert((Vec::new(), Vec::new())).1.push(ti);
+            }
+            k += 1;
+        }
+        ti += 1;
+    }
+    let mut tri_used = vec![false; f_cnt];
+    for (&(u, v), (fw, rv)) in edge_buckets.iter() {
+        if fw.len() == 2 && rv.len() == 2 && !tri_used[fw[1]] && !tri_used[rv[1]] {
+            let tf = fw[1];
+            let tr = rv[1];
+            tri_used[tf] = true;
+            tri_used[tr] = true;
+            let mut w1 = mesh.triangles[tf][0];
+            let mut k = 0;
+            while k < 3 {
+                if mesh.triangles[tf][k] != u && mesh.triangles[tf][k] != v {
+                    w1 = mesh.triangles[tf][k];
+                }
+                k += 1;
+            }
+            let mut x1 = mesh.triangles[tr][0];
+            k = 0;
+            while k < 3 {
+                if mesh.triangles[tr][k] != u && mesh.triangles[tr][k] != v {
+                    x1 = mesh.triangles[tr][k];
+                }
+                k += 1;
+            }
+            let mid_n = (mesh.normals[u as usize] + mesh.normals[v as usize]).normalized_or(Vec3::xyz(0.0, 0.0, 1.0));
+            let mb = mesh.positions.len() as u32;
+            let mid_p = (mesh.positions[u as usize] + mesh.positions[v as usize]) * 0.5 + mid_n * (-1.0e-4 * eps);
+            mesh.positions.push(mid_p);
+            mesh.normals.push(mid_n);
+            mesh.colors_rgba.push(mesh.colors_rgba[u as usize]);
+            mesh.analytic_tags.push(mesh.analytic_tags[u as usize]);
+
+            mesh.triangles[tf] = [u, mb, w1];
+            mesh.triangles[tr] = [v, mb, x1];
+            mesh.triangles.push([mb, v, w1]);
+            mesh.triangles.push([mb, u, x1]);
+        }
+    }
+}

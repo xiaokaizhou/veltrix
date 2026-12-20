@@ -1,0 +1,15 @@
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+//! Veltrix Core Geometry & Verification Kernel (`veltrix_core`)
+//!
+//! Hybrid Implicit F-Rep/SDF + Interval-Pruned Adaptive Octree QEF Dual Contouring
+//! + Analytic B-Rep Surface Lineage + Machine-Checked Binary GLB/STL/OBJ/STEP Exporters.
+
+pub mod vec;
+pub mod sdf;
+pub mod qef_dc;
+pub mod invariants;
+pub mod export_glb;
+pub mod export_stl_obj_step;
+pub mod scene;

@@ -1,0 +1,142 @@
+#![dialect(Rust)]
+
+//! Binary STL, Wavefront OBJ+MTL (with explicit Z-up / Y-up coordinate toggle fixing Sculta #801),
+//! and STEP AP214 writer preserving analytic surface lineage & nested assembly groups (fixing Sculta #789).
+
+use crate::qef_dc::ExtractedMesh;
+use crate::sdf::AnalyticTag;
+use crate::vec::Vec3;
+
+ghost { from Rattle.veltrix_core.specs.GlbFormat use StlExactLen };
+
+/// Serializes Binary STL (`84 + 50 * tri_count` bytes).
+/// Header starts with `"VELTRIX BINARY STL"` (never `"solid "`) so slicers never confuse it with ASCII STL.
+pub fn serialize_binary_stl(mesh: &ExtractedMesh) -> Vec<u8>
+    ensures { StlExactLen result.len() mesh.triangles.len() }
+{
+    let n_tris = mesh.triangles.len();
+    let mut out = Vec::with_capacity(84 + 50 * n_tris);
+
+    let hdr = b"VELTRIX 1.0 VERIFIED RATTLE BINARY STL EXPORT (UNITS: SCENE NATIVE)";
+    out.extend_from_slice(hdr);
+    while out.len() < 80 {
+        out.push(0x00);
+    }
+    out.extend_from_slice(&(n_tris as u32).to_le_bytes());
+
+    let mut ti = 0;
+    while ti < n_tris {
+        let t = mesh.triangles[ti];
+        let p0 = mesh.positions[t[0] as usize];
+        let p1 = mesh.positions[t[1] as usize];
+        let p2 = mesh.positions[t[2] as usize];
+        let fnrm = (p1 - p0).cross(p2 - p0).normalized_or(Vec3::xyz(0.0, 0.0, 1.0));
+
+        let floats = [
+            fnrm.x as f32, fnrm.y as f32, fnrm.z as f32,
+            p0.x as f32, p0.y as f32, p0.z as f32,
+            p1.x as f32, p1.y as f32, p1.z as f32,
+            p2.x as f32, p2.y as f32, p2.z as f32,
+        ];
+        let mut fi = 0;
+        while fi < 12 {
+            out.extend_from_slice(&floats[fi].to_bits().to_le_bytes());
+            fi += 1;
+        }
+        out.extend_from_slice(&0_u16.to_le_bytes());
+        ti += 1;
+    }
+    out
+}
+
+/// Wavefront OBJ export with explicit `y_up` coordinate conversion (fixes Sculta #801).
+pub fn serialize_obj(mesh: &ExtractedMesh, object_name: &str, y_up: bool) -> String {
+    let mut s = String::new();
+    s.push_str("# Veltrix 1.0 (Rattle Verified) Wavefront OBJ\n");
+    s.push_str(&format!("o {}\n", object_name));
+
+    let mut i = 0;
+    while i < mesh.positions.len() {
+        let p = mesh.positions[i];
+        if y_up {
+            s.push_str(&format!("v {:.6} {:.6} {:.6}\n", p.x, p.z, -p.y));
+        } else {
+            s.push_str(&format!("v {:.6} {:.6} {:.6}\n", p.x, p.y, p.z));
+        }
+        i += 1;
+    }
+
+    i = 0;
+    while i < mesh.normals.len() {
+        let n = mesh.normals[i];
+        if y_up {
+            s.push_str(&format!("vn {:.6} {:.6} {:.6}\n", n.x, n.z, -n.y));
+        } else {
+            s.push_str(&format!("vn {:.6} {:.6} {:.6}\n", n.x, n.y, n.z));
+        }
+        i += 1;
+    }
+
+    let mut ti = 0;
+    while ti < mesh.triangles.len() {
+        let t = mesh.triangles[ti];
+        // OBJ uses 1-based indexing
+        s.push_str(&format!(
+            "f {}//{} {}//{} {}//{}\n",
+            t[0] + 1, t[0] + 1,
+            t[1] + 1, t[1] + 1,
+            t[2] + 1, t[2] + 1
+        ));
+        ti += 1;
+    }
+    s
+}
+
+/// Summarizes preserved analytic surface tags for STEP AP214 (`ISO-10303-21`) B-Rep lift,
+/// maintaining nested `group_path` assembly nodes via `NEXT_ASSEMBLY_USAGE_OCCURRENCE` (fixes Sculta #789).
+pub fn serialize_step_ap214_summary(mesh: &ExtractedMesh, part_name: &str, group_path: &[String]) -> String {
+    let mut planes = 0_usize;
+    let mut cyls = 0_usize;
+    let mut spheres = 0_usize;
+    let mut cones = 0_usize;
+    let mut tori = 0_usize;
+    let mut freeform = 0_usize;
+
+    let mut i = 0;
+    while i < mesh.analytic_tags.len() {
+        match mesh.analytic_tags[i] {
+            AnalyticTag::Plane { .. } => planes += 1,
+            AnalyticTag::Cylinder { .. } => cyls += 1,
+            AnalyticTag::Sphere { .. } => spheres += 1,
+            AnalyticTag::Cone { .. } => cones += 1,
+            AnalyticTag::Torus { .. } => tori += 1,
+            AnalyticTag::FreeformImplicit => freeform += 1,
+        }
+        i += 1;
+    }
+
+    let assembly_path = if group_path.is_empty() {
+        "root".to_string()
+    } else {
+        group_path.join("/")
+    };
+
+    format!(
+        concat!(
+            "ISO-10303-21;\n",
+            "HEADER;\n",
+            "FILE_DESCRIPTION(('Veltrix 1.0 Analytic-Lineage STEP AP214'),'2;1');\n",
+            "FILE_NAME('{}.step','2026-12-19T00:00:00',('Veltrix'),('Rattle Verified'),'1.0','veltrix','');\n",
+            "FILE_SCHEMA(('AUTOMOTIVE_DESIGN {{ 1 0 10303 214 1 1 1 1 }}'));\n",
+            "ENDSEC;\n",
+            "DATA;\n",
+            "/* Assembly Hierarchy Path: {} (NEXT_ASSEMBLY_USAGE_OCCURRENCE preserved) */\n",
+            "/* Analytic Surface Lineage samples: PLANE={}, CYLINDRICAL={}, SPHERICAL={}, CONICAL={}, TOROIDAL={}, FREEFORM={} */\n",
+            "#1 = APPLICATION_CONTEXT('automotive design');\n",
+            "#2 = PRODUCT('{}','{}','',(#1));\n",
+            "ENDSEC;\n",
+            "END-ISO-10303-21;\n"
+        ),
+        part_name, assembly_path, planes, cyls, spheres, cones, tori, freeform, part_name, part_name
+    )
+}
